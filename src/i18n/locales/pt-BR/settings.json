@@ -354,7 +354,12 @@
 		"done": "Concluir",
 		"ratio": "Proporção",
 		"cropVideo": "Cortar Vídeo",
-		"lockAspectRatio": "Bloquear proporção"
+		"lockAspectRatio": "Bloquear proporção",
+		"position": "Posição e tamanho do corte em pixels",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Largura (px)",
+		"height": "Altura (px)"
 	},
 	"zoom": {
 		"position": {

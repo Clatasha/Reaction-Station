@@ -354,7 +354,12 @@
 		"done": "Fatto",
 		"ratio": "Proporzioni",
 		"cropVideo": "Ritaglia video",
-		"lockAspectRatio": "Blocca proporzioni"
+		"lockAspectRatio": "Blocca proporzioni",
+		"position": "Posizione e dimensione del ritaglio in pixel",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Larghezza (px)",
+		"height": "Altezza (px)"
 	},
 	"zoom": {
 		"position": {

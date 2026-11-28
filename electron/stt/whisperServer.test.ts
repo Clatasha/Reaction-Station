@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeSamplesAsWav } from "./wav";
-import { WhisperServerManager } from "./whisperServer";
+import { inferenceThreads, WhisperServerManager } from "./whisperServer";
 
 vi.mock("node:child_process", async (importOriginal) => {
 	// `node:child_process` is CJS, so the ESM namespace also carries a `default`
@@ -68,6 +68,35 @@ describe("wav.writeSamplesAsWav", () => {
 });
 
 describe("WhisperServerManager", () => {
+	it.each([
+		[1, 1],
+		[2, 1],
+		[8, 4],
+		[16, 8],
+	])("reserves CPU capacity for %i logical cores", (cores, expected) => {
+		expect(inferenceThreads(cores)).toBe(expected);
+	});
+
+	it("stops abandoned inference on timeout so a retry can use a fresh helper", async () => {
+		const mgr = new WhisperServerManager();
+		(mgr as unknown as { process: unknown; port: number }).process = {};
+		(mgr as unknown as { port: number }).port = 9999;
+		const stop = vi.spyOn(mgr, "stop").mockResolvedValue(undefined);
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockRejectedValue(new DOMException("Timed out", "TimeoutError")),
+		);
+		try {
+			await expect(mgr.transcribe({ samples: new Float32Array(1600) })).rejects.toThrow(
+				/timed out/,
+			);
+			expect(stop).toHaveBeenCalledOnce();
+		} finally {
+			vi.unstubAllGlobals();
+			vi.restoreAllMocks();
+		}
+	});
+
 	beforeEach(async () => {
 		const { spawn } = await import("node:child_process");
 		vi.mocked(spawn).mockClear();

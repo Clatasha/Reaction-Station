@@ -43,6 +43,11 @@ type WhisperChild = ChildProcessByStdio<null, Readable, Readable>;
  */
 const REQUEST_TIMEOUT_MS = 280_000;
 
+/** Reserve CPU capacity for recording, playback and the editor. */
+export function inferenceThreads(logicalCores = os.cpus().length): number {
+	return Math.max(1, Math.floor(logicalCores / 2));
+}
+
 /**
  * Owns the long-lived `whisper-stt-server` process used to recognize speech.
  *
@@ -293,7 +298,7 @@ export class WhisperServerManager {
 				"--host",
 				"127.0.0.1",
 				"--threads",
-				String(Math.max(1, os.cpus().length)),
+				String(inferenceThreads()),
 			];
 			if (options.vadModelPath && existsSync(options.vadModelPath)) {
 				args.push("--vad-model", options.vadModelPath);
@@ -302,6 +307,14 @@ export class WhisperServerManager {
 			const child = spawn(forceCpu && hasCpuBinary ? cpuBinaryPath : binaryPath, args, {
 				stdio: ["ignore", "pipe", "pipe"],
 			});
+			if (child.pid) {
+				try {
+					os.setPriority(child.pid, 10);
+				} catch {
+					// Lower priority is optional on platforms that do not allow it.
+				}
+			}
+
 			const activeBackend: SttBackend = forceCpu ? "whispercpp-cpu" : resolved.backend;
 
 			this.process = child;
@@ -506,6 +519,11 @@ export class WhisperServerManager {
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 			});
 		} catch (error) {
+			const timedOut = error instanceof Error && error.name === "TimeoutError";
+			// Aborting fetch does not stop inference: discard the wedged helper so
+			// retries do not queue behind abandoned work holding its inference lock.
+			if (timedOut) await this.stop();
+
 			// Name the failure. Node's global fetch reports BOTH a real transport
 			// error and its own header timeout as a bare "fetch failed", which is
 			// how a too-long request used to reach the user as an unactionable

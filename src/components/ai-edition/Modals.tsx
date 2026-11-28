@@ -4,6 +4,7 @@ import {
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -25,7 +26,17 @@ import type { AxcutClip } from "@/lib/ai-edition/schema";
 import { formatSeconds } from "@/lib/ai-edition/timeline/format";
 import { CreativeClipControls } from "./CreativeClipControls";
 import { CreativeClipPreview } from "./CreativeClipPreview";
-import { cropDraftFromRegion, cropDraftToPct, previewBoxStyle } from "./cropDraft";
+import {
+	type CropField,
+	cropDraftFromRegion,
+	cropDraftToPct,
+	cropFieldRangePx,
+	cropPctToPx,
+	type FrameSize,
+	isUsableFrameSize,
+	previewBoxStyle,
+	setCropFieldPx,
+} from "./cropDraft";
 import styles from "./NewEditorShell.module.css";
 import { ChoiceRow } from "./RightPanes";
 import type { VideoSource } from "./VirtualPreview";
@@ -767,6 +778,7 @@ export function EditClipModal({
 	// between a preset's visual ratio (e.g. 16/9) and the crop region's
 	// fraction-of-frame width/height. 16/9 is just a placeholder until the
 	// crop <video>'s real metadata loads (see the effect below).
+	const [videoSize, setVideoSize] = useState<FrameSize | null>(null);
 	const [videoAspectRatio, setVideoAspectRatio] = useState(16 / 9);
 	const cropFrameRef = useRef<HTMLDivElement | null>(null);
 	const cropVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -820,6 +832,7 @@ export function EditClipModal({
 		// below refills them (immediately, when this clip's metadata is already
 		// loaded).
 		setVideoAspectRatio(16 / 9);
+		setVideoSize(null);
 		const v = cropVideoRef.current;
 		if (!v) return;
 		const seek = () => {
@@ -827,6 +840,7 @@ export function EditClipModal({
 			if (Number.isFinite(clip.sourceStartSec)) v.currentTime = clip.sourceStartSec;
 			if (v.videoWidth > 0 && v.videoHeight > 0) {
 				setVideoAspectRatio(v.videoWidth / v.videoHeight);
+				setVideoSize({ width: v.videoWidth, height: v.videoHeight });
 			}
 		};
 		if (v.readyState >= 1) seek();
@@ -1001,6 +1015,15 @@ export function EditClipModal({
 		setCropYPct(next.y);
 		setCropWPct(next.w);
 		setCropHPct(next.h);
+	};
+
+	// A value typed into one of the pixel fields, once it is committed. A locked ratio holds:
+	// a typed size sets the other side too.
+	const handleCropFieldChange = (field: CropField, px: number) => {
+		if (!isUsableFrameSize(videoSize)) return;
+		const current = { x: cropXPct, y: cropYPct, w: cropWPct, h: cropHPct };
+		setCropTouched(true);
+		setCrop(setCropFieldPx(current, field, px, videoSize, lockedFractionRatio));
 	};
 
 	// The keyboard's way to the same two gestures: the arrows move the crop, Shift + the
@@ -1478,8 +1501,81 @@ export function EditClipModal({
 						/>
 					</div>
 				</div>
+				<div
+					role="group"
+					aria-label={ts("crop.position")}
+					style={{ display: "flex", gap: 10, marginTop: 8 }}
+				>
+					{(
+						[
+							["x", ts("crop.x")],
+							["y", ts("crop.y")],
+							["w", ts("crop.width")],
+							["h", ts("crop.height")],
+						] as const
+					).map(([field, label]) => {
+						const crop = { x: cropXPct, y: cropYPct, w: cropWPct, h: cropHPct };
+						const usable = isUsableFrameSize(videoSize);
+						return (
+							<CropPxField
+								key={field}
+								label={label}
+								value={usable ? cropPctToPx(crop, videoSize)[field] : null}
+								range={
+									usable ? cropFieldRangePx(crop, field, videoSize, lockedFractionRatio) : null
+								}
+								onChange={(px) => handleCropFieldChange(field, px)}
+							/>
+						);
+					})}
+				</div>
 			</div>
 		</ModalShell>
+	);
+}
+
+function CropPxField({
+	label,
+	value,
+	range,
+	onChange,
+}: {
+	label: string;
+	value: number | null;
+	range: { min: number; max: number } | null;
+	onChange: (px: number) => void;
+}) {
+	const id = useId();
+	const [draft, setDraft] = useState<string | null>(null);
+	const commit = () => {
+		if (draft !== null && draft.trim() !== "") onChange(Number(draft));
+		setDraft(null);
+	};
+	return (
+		<div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
+			<label htmlFor={id} className={styles.fieldLabel} style={{ flexShrink: 0 }}>
+				{label}
+			</label>
+			<input
+				id={id}
+				className={styles.control}
+				type="number"
+				inputMode="numeric"
+				step={1}
+				min={range?.min}
+				max={range?.max}
+				disabled={value === null}
+				value={value === null ? "" : (draft ?? String(value))}
+				// What is typed applies on blur or Enter: applied per keystroke, the "1" of "1080"
+				// would snap the crop to its minimum size first.
+				onChange={(e) => setDraft(e.target.value)}
+				onBlur={commit}
+				onKeyDown={(e) => {
+					if (e.key === "Enter" && !e.nativeEvent.isComposing) commit();
+				}}
+				style={{ flex: 1, minWidth: 0, fontVariantNumeric: "tabular-nums" }}
+			/>
+		</div>
 	);
 }
 

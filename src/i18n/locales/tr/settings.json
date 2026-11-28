@@ -354,7 +354,12 @@
 		"done": "Tamam",
 		"ratio": "Oran",
 		"cropVideo": "Videoyu Kırp",
-		"lockAspectRatio": "En boy oranını kilitle"
+		"lockAspectRatio": "En boy oranını kilitle",
+		"position": "Kırpmanın konumu ve boyutu (piksel)",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Genişlik (px)",
+		"height": "Yükseklik (px)"
 	},
 	"zoom": {
 		"position": {

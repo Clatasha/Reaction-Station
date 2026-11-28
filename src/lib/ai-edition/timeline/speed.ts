@@ -57,3 +57,8 @@ export function timelineTimeMs(regions: readonly SpeedRegion[], screenMs: number
 	}
 	return screenMs + lead;
 }
+
+/** Output duration of a source span after its speed adjustment. */
+export function speedOutputSec(spanSec: number, speed: number): number {
+	return spanSec / (Number.isFinite(speed) && speed > 0 ? speed : 1);
+}

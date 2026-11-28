@@ -354,7 +354,12 @@
 		"done": "Fertig",
 		"ratio": "Verhältnis",
 		"cropVideo": "Video zuschneiden",
-		"lockAspectRatio": "Seitenverhältnis sperren"
+		"lockAspectRatio": "Seitenverhältnis sperren",
+		"position": "Position und Größe des Ausschnitts in Pixeln",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Breite (px)",
+		"height": "Höhe (px)"
 	},
 	"zoom": {
 		"position": {

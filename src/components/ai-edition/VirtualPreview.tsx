@@ -454,7 +454,12 @@ interface VirtualPreviewProps {
 	zoomRegions?: AxcutZoomRegion[];
 	speedRegions?: SpeedRegion[];
 	trimRanges?: AxcutTrimRange[];
-	seekTarget?: { timeSec: number; isSource?: boolean; requestId: number } | null;
+	seekTarget?: {
+		timeSec: number;
+		isSource?: boolean;
+		requestId: number;
+		preservePlayback?: boolean;
+	} | null;
 	onTimeChange?: (timeSec: number) => void;
 	onLoadedMetadata?: (
 		durationSec: number,
@@ -1629,7 +1634,7 @@ export function VirtualPreview({
 	}, []);
 
 	const seekToVirtualTime = useCallback(
-		(nextVirtualTimeSec: number, preservePlayback = false, forceResume = false) => {
+		(nextVirtualTimeSec: number, preservePlayback?: boolean, forceResume = false) => {
 			const position = locateVirtualPosition(clips, nextVirtualTimeSec);
 			if (!position) {
 				if (videoRef.current) pausePreview(videoRef.current);
@@ -1660,10 +1665,14 @@ export function VirtualPreview({
 			// event fires first, stops playback outright, and the multi-clip
 			// timeline never advances — the "stops at clip end" bug.
 			const shouldContinuePlayback =
-				preservePlayback &&
-				(forceResume || (!!videoRef.current && previewPlaybackRequested(videoRef.current)));
+				preservePlayback === undefined
+					? (pendingSeekRef.current?.play ??
+						(!!videoRef.current && previewPlaybackRequested(videoRef.current)))
+					: preservePlayback &&
+						(forceResume || (!!videoRef.current && previewPlaybackRequested(videoRef.current)));
 
 			if (isAssetSwitch) {
+				if (!shouldContinuePlayback && videoRef.current) pausePreview(videoRef.current);
 				pendingScrubTargetRef.current = null;
 				isProgrammaticSeekRef.current = false;
 				setSourceId(videoSources[targetIndex].id);
@@ -1690,6 +1699,10 @@ export function VirtualPreview({
 					sourceTimeSec: position.sourceTimeSec,
 					play: shouldContinuePlayback,
 				};
+				updateVirtualTime(position.virtualTimeSec);
+				// Metadata applies the latest seek and play intent. Do not queue
+				// an autoplay here that a later paused scrub cannot cancel.
+				return;
 			}
 			updateVirtualTime(position.virtualTimeSec);
 			applySourceTime(video, position.sourceTimeSec);
@@ -1849,7 +1862,7 @@ export function VirtualPreview({
 		if (seekTarget.isSource) {
 			seekToSourceTimeRef.current(seekTarget.timeSec);
 		} else {
-			seekToVirtualTimeRef.current?.(seekTarget.timeSec, true);
+			seekToVirtualTimeRef.current?.(seekTarget.timeSec, seekTarget.preservePlayback);
 		}
 	}, [seekTarget]);
 

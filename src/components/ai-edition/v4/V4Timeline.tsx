@@ -93,6 +93,7 @@ import {
 } from "@/lib/ai-edition/timeline/newRegionDuration";
 import { ventilateSpanAcrossClips } from "@/lib/ai-edition/timeline/region-ventilation";
 import { snapTimelineEdge } from "@/lib/ai-edition/timeline/snapping";
+import { speedOutputSec } from "@/lib/ai-edition/timeline/speed";
 import { coalesceRegionsForRuler } from "@/lib/ai-edition/timeline/timelineMap";
 import {
 	coalescedTrimGroups,
@@ -824,7 +825,7 @@ export function V4Timeline({
 		kind: "speed",
 		start: p.start,
 		end: p.end,
-		label: `${(p.member as { speed?: number }).speed ?? 1.5}×`,
+		label: `${(p.member as { speed?: number }).speed ?? 1.5}× · ${formatSec(speedOutputSec(p.end - p.start, (p.member as { speed?: number }).speed ?? 1.5))}`,
 		sourceIds: p.ids,
 	}));
 	const cameraFullscreenPills: LanePill[] = coalesceRegionsForRuler(tl.cameraFullscreenRegions).map(

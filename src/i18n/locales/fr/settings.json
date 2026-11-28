@@ -354,7 +354,12 @@
 		"done": "Terminer",
 		"ratio": "Ratio",
 		"cropVideo": "Recadrer la vidéo",
-		"lockAspectRatio": "Verrouiller le ratio"
+		"lockAspectRatio": "Verrouiller le ratio",
+		"position": "Position et taille du recadrage en pixels",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Largeur (px)",
+		"height": "Hauteur (px)"
 	},
 	"zoom": {
 		"position": {

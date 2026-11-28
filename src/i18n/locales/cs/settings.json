@@ -354,7 +354,12 @@
 		"done": "Hotovo",
 		"ratio": "Poměr",
 		"cropVideo": "Oříznout video",
-		"lockAspectRatio": "Zamknout poměr stran"
+		"lockAspectRatio": "Zamknout poměr stran",
+		"position": "Poloha a velikost ořezu v pixelech",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Šířka (px)",
+		"height": "Výška (px)"
 	},
 	"zoom": {
 		"position": {

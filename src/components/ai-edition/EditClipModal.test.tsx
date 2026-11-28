@@ -203,6 +203,43 @@ describe("EditClipModal in a short window (#1005)", () => {
 	});
 });
 
+describe("EditClipModal crop in source pixels", () => {
+	it("waits for metadata, commits typed sizes on blur and keeps locked ratios", () => {
+		const onApply = vi.fn();
+		const view = renderWithI18n(
+			<EditClipModal
+				open
+				onClose={vi.fn()}
+				clip={CLIP}
+				assetMeta={ASSET}
+				videoSources={[{ id: "asset_1", src: "file:///take.mp4", label: "take" }]}
+				onApply={onApply}
+			/>,
+		);
+		const width = screen.getByRole("spinbutton", { name: "Width (px)" });
+		expect(width).toBeDisabled();
+		const video = view.container.querySelector("video");
+		if (!video) throw new Error("Missing crop video");
+		Object.defineProperty(video, "videoWidth", { configurable: true, value: 1920 });
+		Object.defineProperty(video, "videoHeight", { configurable: true, value: 1080 });
+		fireEvent.loadedMetadata(video);
+		expect(width).toBeEnabled();
+		expect(width).toHaveValue(1920);
+		fireEvent.click(screen.getByRole("button", { name: "1:1" }));
+		fireEvent.change(width, { target: { value: "540" } });
+		expect(screen.getByRole("spinbutton", { name: "Height (px)" })).toHaveValue(1080);
+		fireEvent.blur(width);
+		expect(width).toHaveValue(540);
+		expect(screen.getByRole("spinbutton", { name: "Height (px)" })).toHaveValue(540);
+		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+		expect(onApply).toHaveBeenCalledWith(
+			20,
+			105,
+			expect.objectContaining({ width: 540 / 1920, height: 0.5 }),
+		);
+	});
+});
+
 describe("EditClipModal crop from the keyboard", () => {
 	it("moves the crop with the arrows and resizes it with Shift + the arrows", () => {
 		const onApply = vi.fn();

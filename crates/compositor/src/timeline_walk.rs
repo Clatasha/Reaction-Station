@@ -22,8 +22,61 @@ use crate::frame_geometry::webcam_is_real;
 use crate::pipeline::{ClipSource, Decoder};
 use crate::regions::{speed_segments_for_window, SpeedSegment};
 use crate::scene::Scene;
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use std::collections::HashMap;
+
+/// Normal recordings can have audio up to roughly half a second longer than
+/// video. Hold the last frame of a camera only in that margin: an unbounded
+/// fallback would hide a genuinely truncated camera recording. A screen whose
+/// container covers the clip start is held without bound (see `walk_composited_timeline`).
+const CLIP_START_TAIL_TOLERANCE_SEC: f64 = 0.5;
+
+/// Whether the frame a clip-start seek landed on (`current`) can stand in at
+/// `target`, or `None` when only the first frame can tell. `hold_tail_sec` is how
+/// far past the last frame the hold may reach.
+fn accepts_clip_start(current: f64, target: f64, hold_tail_sec: f64) -> Option<bool> {
+    if current <= target && target - current <= hold_tail_sec + 1e-6 {
+        return Some(true);
+    }
+    if (target - current).abs() <= CLIP_START_TAIL_TOLERANCE_SEC + 1e-6 {
+        return Some(true);
+    }
+    if current <= target {
+        return Some(false);
+    }
+    None
+}
+
+/// Seek a clip start within the tail margin. A sparse recording can have a
+/// nearby preceding frame even when the next update is far ahead. Recover
+/// that frame within the same margin, while still rejecting larger gaps and
+/// retaining the first-frame hold for an offset stream.
+unsafe fn seek_clip_start(decoder: &mut Decoder, target: f64, hold_tail_sec: f64) -> Result<bool> {
+    let frame = decoder.seek_to_or_last(target)?;
+    if frame.is_null() {
+        return Ok(false);
+    }
+    if let Some(accepted) = accepts_clip_start(decoder.cur_time_sec(), target, hold_tail_sec) {
+        return Ok(accepted);
+    }
+    // `seek_to` rounds forward. Try the bounded preceding window before deciding
+    // that the clip starts in a hole; do not show the future update early.
+    let from = (target - CLIP_START_TAIL_TOLERANCE_SEC).max(0.0);
+    let previous = decoder.seek_to(from)?;
+    if !previous.is_null() && decoder.cur_time_sec() <= target {
+        return advance_decoder_to(decoder, target, 0.0);
+    }
+    // Only a distant future result needs this extra seek. Distinguish a late
+    // stream origin from a missing interior interval using the actual first
+    // frame, without changing decoder timestamps or the normal seek path.
+    let first = decoder.seek_to(0.0)?;
+    Ok(!first.is_null() && decoder.cur_time_sec() > target)
+}
+
+/// Camera duration must never shorten the screen's requested window.
+fn screen_bounded_end(requested_end: f64, screen_duration: Option<f64>) -> f64 {
+    screen_duration.map_or(requested_end, |duration| requested_end.min(duration))
+}
 
 /// Ce que le décodeur sait de la PROCHAINE frame, sans l'adopter.
 ///
@@ -234,13 +287,17 @@ pub(crate) unsafe fn walk_composited_timeline(
         // par le même offset que le seek (`webcam_time = screen_time - offset`).
         let webcam_available_screen_end =
             webcam_available_duration.map(|duration| duration + clip.webcam_offset_sec);
-        let mut source_end_sec = clip.source_end_sec;
-        if let Some(duration) = screen_available_duration {
-            source_end_sec = source_end_sec.min(duration);
+        if has_camera
+            && webcam_available_screen_end.is_some_and(|end| {
+                end + CLIP_START_TAIL_TOLERANCE_SEC < clip.source_start_sec
+            })
+        {
+            bail!("Cannot export clip {}: the camera video ends before this clip starts. Record the camera again or remove its track before exporting.", clip_index + 1);
         }
-        if let Some(duration) = webcam_available_screen_end {
-            source_end_sec = source_end_sec.min(duration);
-        }
+        // The screen owns the take's duration. A shorter camera holds its last
+        // decoded frame through the tail (advance_decoder_to), preserving the
+        // audio duration and the start time of every following clip.
+        let source_end_sec = screen_bounded_end(clip.source_end_sec, screen_available_duration);
         if source_end_sec + 1e-6 < clip.source_end_sec {
             eprintln!(
                 "[pipeline] warning: clip #{} raccourci de {:.3}s (fin demandée {:.3}s, fin disponible {:.3}s; screen=\"{}\", webcam=\"{}\")",
@@ -274,14 +331,29 @@ pub(crate) unsafe fn walk_composited_timeline(
 
         // un seul seek keyframe, puis chaque décodeur avance selon son propre pts jusqu'aux
         // temps source demandés par les spans de vitesse.
-        if sdec.seek_to(clip.source_start_sec)?.is_null() {
-            continue; // clip vide / au-delà de la source
-        }
-        if wdec
-            .seek_to((clip.source_start_sec - clip.webcam_offset_sec).max(0.0))?
-            .is_null()
+        let screen_hold_tail = if screen_available_duration.is_some_and(|d| d > clip.source_start_sec) {
+            f64::INFINITY
+        } else {
+            CLIP_START_TAIL_TOLERANCE_SEC
+        };
+        if !seek_clip_start(sdec, clip.source_start_sec, screen_hold_tail)
+            .with_context(|| format!("Cannot export clip {}: could not read the screen video.", clip_index + 1))?
         {
-            continue;
+            bail!("Cannot export clip {}: the screen video has no readable frame at the clip's start.", clip_index + 1);
+        }
+        let webcam_start = if has_camera {
+            (clip.source_start_sec - clip.webcam_offset_sec).max(0.0)
+        } else {
+            clip.source_start_sec
+        };
+        let webcam_error = if has_camera {
+            format!("Cannot export clip {}: the camera video has no readable frame at the clip's start. Record the camera again or remove its track before exporting.", clip_index + 1)
+        } else {
+            format!("Cannot export clip {}: the screen video has no readable frame at the clip's start.", clip_index + 1)
+        };
+        let webcam_hold_tail = if has_camera { CLIP_START_TAIL_TOLERANCE_SEC } else { screen_hold_tail };
+        if !seek_clip_start(wdec, webcam_start, webcam_hold_tail).with_context(|| webcam_error.clone())? {
+            bail!(webcam_error);
         }
 
         if cursor_enabled {
@@ -363,7 +435,25 @@ pub(crate) unsafe fn walk_composited_timeline(
 
 #[cfg(test)]
 mod tests {
-    use super::{frame_step, FrameStep, NextFrameTime};
+    use super::{accepts_clip_start, frame_step, screen_bounded_end, FrameStep, NextFrameTime, CLIP_START_TAIL_TOLERANCE_SEC};
+
+    #[test]
+    fn clip_start_recovers_only_the_camera_tail_margin() {
+        assert_eq!(accepts_clip_start(9.8, 10.2, CLIP_START_TAIL_TOLERANCE_SEC), Some(true));
+        assert_eq!(accepts_clip_start(0.0, 5.0, CLIP_START_TAIL_TOLERANCE_SEC), Some(false));
+        assert_eq!(accepts_clip_start(0.0, 5.0, f64::INFINITY), Some(true));
+        assert_eq!(accepts_clip_start(20.0, 15.0, f64::INFINITY), None);
+    }
+
+    #[test]
+    fn screen_window_keeps_the_tail_and_still_respects_source_bounds() {
+        // Four seconds of screen with a camera ending at 3.5 must produce
+        // all 120 output frames at 30 fps; the camera's EOF holds its frame.
+        assert_eq!(screen_bounded_end(4.0, Some(4.0)), 4.0);
+        assert_eq!(frame_step(NextFrameTime::Eof, 0.0, 3.9), FrameStep::Hold);
+        assert_eq!(screen_bounded_end(5.0, Some(4.0)), 4.0);
+        assert_eq!(screen_bounded_end(4.0, None), 4.0);
+    }
 
     /// La cadence de lecture, en une phrase : à 24 fps, une seconde réelle doit adopter 24
     /// frames et pas une de plus. Le bug d'origine (un pas fixe de 1/60 s, une frame par

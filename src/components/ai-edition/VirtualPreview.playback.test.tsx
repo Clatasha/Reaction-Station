@@ -124,6 +124,109 @@ const reportedTimes = (onTimeChange: ReturnType<typeof vi.fn>) =>
 	onTimeChange.mock.calls.map((call) => call[0] as number);
 
 describe("VirtualPreview playback across a clip boundary", () => {
+	it.each([
+		{
+			initiallyPlaying: true,
+			firstIntent: undefined,
+			nextIntent: undefined,
+			shouldPlay: true,
+			intermediateImplicitSeek: false,
+		},
+		{
+			initiallyPlaying: true,
+			firstIntent: true,
+			nextIntent: undefined,
+			shouldPlay: true,
+			intermediateImplicitSeek: false,
+		},
+		{
+			initiallyPlaying: true,
+			firstIntent: true,
+			nextIntent: false,
+			shouldPlay: false,
+			intermediateImplicitSeek: false,
+		},
+		{
+			initiallyPlaying: false,
+			firstIntent: undefined,
+			nextIntent: undefined,
+			shouldPlay: false,
+			intermediateImplicitSeek: false,
+		},
+		{
+			initiallyPlaying: true,
+			firstIntent: true,
+			nextIntent: false,
+			shouldPlay: false,
+			intermediateImplicitSeek: true,
+		},
+	])("keeps source-switch intent (playing $initiallyPlaying; intermediate $intermediateImplicitSeek; next $nextIntent)", ({
+		initiallyPlaying,
+		firstIntent,
+		nextIntent,
+		shouldPlay,
+		intermediateImplicitSeek,
+	}) => {
+		const sources: VideoSource[] = [
+			{ id: "a1", src: "file:///tmp/a1.mp4", label: "a1" },
+			{ id: "a2", src: "file:///tmp/a2.mp4", label: "a2" },
+		];
+		const clips = [clip("clip_1", "a1", 0, 5, 0), clip("clip_2", "a2", 0, 5, 5)];
+		let seekTarget: {
+			timeSec: number;
+			requestId: number;
+			preservePlayback?: boolean;
+		} | null = null;
+		const view = render(
+			<VirtualPreview videoSources={sources} clips={clips} seekTarget={seekTarget} />,
+		);
+		const firstElement = view.container.querySelector("video");
+		if (!firstElement) throw new Error("no initial video");
+		const firstVideo = driveVideo(firstElement);
+		for (const audio of view.container.querySelectorAll("audio"))
+			Object.defineProperty(audio, "readyState", { configurable: true, get: () => 4 });
+		act(() => fireEvent.loadedMetadata(firstElement));
+		if (initiallyPlaying) firstVideo.play();
+		firstVideo.seekTo(3);
+
+		act(() => {
+			seekTarget = { timeSec: 6, requestId: 1, preservePlayback: firstIntent };
+			view.rerender(
+				<VirtualPreview videoSources={sources} clips={clips} seekTarget={seekTarget} />,
+			);
+		});
+		const nextElement = view.container.querySelector("video");
+		if (!nextElement || nextElement === firstElement) throw new Error("source did not switch");
+		const nextVideo = driveVideo(nextElement);
+		for (const audio of view.container.querySelectorAll("audio"))
+			Object.defineProperty(audio, "readyState", { configurable: true, get: () => 4 });
+		expect(nextElement.paused).toBe(true);
+		if (intermediateImplicitSeek) {
+			act(() => {
+				seekTarget = { timeSec: 6.25, requestId: 2 };
+				view.rerender(
+					<VirtualPreview videoSources={sources} clips={clips} seekTarget={seekTarget} />,
+				);
+			});
+		}
+
+		// Pointerup or a later drag position arrives while the new decoder is
+		// still paused before metadata. It must retain the scrub's play intent.
+		act(() => {
+			seekTarget = {
+				timeSec: 6.5,
+				requestId: intermediateImplicitSeek ? 3 : 2,
+				preservePlayback: nextIntent,
+			};
+			view.rerender(
+				<VirtualPreview videoSources={sources} clips={clips} seekTarget={seekTarget} />,
+			);
+		});
+		act(() => fireEvent.loadedMetadata(nextElement));
+		expect(nextVideo.currentTime).toBe(1.5);
+		expect(nextElement.paused).toBe(!shouldPlay);
+	});
+
 	// The reported bug: with two clips over ONE recording, playback stopped on reaching
 	// the second clip and the playhead landed at the end of the timeline.
 	it("crosses into the second clip of the same recording instead of stopping", () => {

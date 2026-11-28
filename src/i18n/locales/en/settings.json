@@ -354,7 +354,12 @@
 		"done": "Done",
 		"ratio": "Ratio",
 		"cropVideo": "Crop Video",
-		"lockAspectRatio": "Lock aspect ratio"
+		"lockAspectRatio": "Lock aspect ratio",
+		"position": "Crop position and size in pixels",
+		"x": "X (px)",
+		"y": "Y (px)",
+		"width": "Width (px)",
+		"height": "Height (px)"
 	},
 	"zoom": {
 		"position": {
