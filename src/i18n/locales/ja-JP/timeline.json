@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "一時停止",
+		"resume": "再開",
+		"pausedHint": "録音と動画は一時停止中です。「再開」で続けられます。",
+		"emptyTake": "音声が録音されませんでした。デバイス設定でマイクを確認して、もう一度お試しください。"
 	},
 	"context": {
 		"title": "Timeline actions",

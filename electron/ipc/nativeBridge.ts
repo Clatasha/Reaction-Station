@@ -14,6 +14,7 @@ import type { ChatEventSink } from "../ai-edition/chat-service";
 import type { DocumentService } from "../ai-edition/document-service";
 import { StylePresetError, type StylePresetService } from "../ai-edition/style-preset-service";
 import { isValidMcpPort } from "../mcp/mcp-settings-store";
+import { startAudioExport } from "../media/audioExport";
 import {
 	type CursorTelemetryLoadResult,
 	TelemetryCursorAdapter,
@@ -430,6 +431,36 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 						case "destroyView":
 							compositorViewService.destroyView(request.payload.id);
 							return createSuccessResponse(requestId, { ok: true });
+						case "exportAudio": {
+							const sender = event.sender;
+							const { exportId, clips, outPath, sceneJson, params, format } = request.payload;
+							if (!isExportId(exportId) || !["wav", "m4a"].includes(format))
+								return createErrorResponse(
+									requestId,
+									"INVALID_REQUEST",
+									"Invalid audio export request.",
+								);
+							const stats = await exportJobs.run(
+								sender,
+								exportId,
+								(progress) =>
+									startAudioExport(
+										compositorViewService,
+										clips,
+										outPath,
+										sceneJson,
+										params,
+										format,
+										progress,
+									),
+								(frames) => {
+									if (!sender.isDestroyed())
+										sender.send("export:native-progress", frames, exportId);
+								},
+							);
+							return createSuccessResponse(requestId, stats);
+						}
+
 						case "exportMulti": {
 							const sender = event.sender;
 							const exportId = request.payload?.exportId;
@@ -815,7 +846,9 @@ export function registerNativeBridgeHandlers(context: NativeBridgeContext) {
 			if (
 				request.domain === "compositor" &&
 				error instanceof Error &&
-				((request.action === "exportGif" && error.message === "GIF_EXPORT_CANCELLED") ||
+				((request.action === "exportAudio" &&
+					["AUDIO_EXPORT_CANCELLED", "MP4_EXPORT_CANCELLED"].includes(error.message)) ||
+					(request.action === "exportGif" && error.message === "GIF_EXPORT_CANCELLED") ||
 					(request.action === "exportMulti" && error.message === "MP4_EXPORT_CANCELLED"))
 			) {
 				return createErrorResponse(requestId, "CANCELLED", "Export cancelled.");

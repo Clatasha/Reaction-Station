@@ -191,6 +191,21 @@ export function destroyCompositorView(id: number): Promise<{ ok: true }> {
 	});
 }
 
+export function exportAudioNative(
+	clips: CompositorClipInput[],
+	outPath: string,
+	sceneJson: string,
+	format: "wav" | "m4a",
+	params: CompositorExportParams,
+	exportId: string,
+): Promise<CompositorExportResult> {
+	return requireNativeBridgeData<CompositorExportResult>({
+		domain: "compositor",
+		action: "exportAudio",
+		payload: { clips, outPath, sceneJson, format, params, exportId },
+	});
+}
+
 export function exportMultiNative(
 	clips: CompositorClipInput[],
 	outPath?: string,

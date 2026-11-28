@@ -1,4 +1,8 @@
+import { formatSubtitleFile, subtitleCuesForExport } from "@/lib/ai-edition/captions/subtitleFile";
+import { getCaptionTranslations } from "@/lib/ai-edition/captions/translations";
 import { creativeClipPath } from "@/lib/ai-edition/creative/settings";
+import { trackGroupId } from "@/lib/ai-edition/document/audioTracks";
+import { selectAudioExport } from "@/lib/exporter/audioExportSelection";
 // Export dialog for the new editor. Wires together:
 // 1. pickExportSavePath (native save dialog)
 // 2. the native D3D exporter (exportMultiNative / exportGifNative)
@@ -7,7 +11,7 @@ import { creativeClipPath } from "@/lib/ai-edition/creative/settings";
 // Format/quality/GIF options live in the dialog's local state. The
 // dialog uses the new shell's modal style.
 
-import { Download, FileVideo, FolderOpen, Loader2, Star } from "lucide-react";
+import { Captions, Download, FileAudio, FileVideo, FolderOpen, Loader2, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useScopedT } from "@/contexts/I18nContext";
@@ -23,7 +27,6 @@ import { getEditorSettings } from "@/lib/ai-edition/store/editorSettings";
 import { assetCameraSource } from "@/lib/ai-edition/timeline/camera";
 import { resolveClipSourceEndSec } from "@/lib/ai-edition/timeline/clipDuration";
 import {
-	type ExportFormat,
 	type ExportProgress,
 	type ExportQuality,
 	GIF_FRAME_RATES,
@@ -35,6 +38,7 @@ import { calculateMp4ExportSettings, wouldUpscale } from "@/lib/exporter/mp4Expo
 import { outputFrameCount } from "@/lib/exporter/outputFrameCount";
 import {
 	cancelExportNative,
+	exportAudioNative,
 	exportGifNative,
 	exportMultiNative,
 	useIsCpuCompositor,
@@ -159,7 +163,37 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 	// No usable GPU: the export still applies every effect (output is identical), it
 	// just runs on the software encoder and takes minutes instead of seconds.
 	const cpuCompositor = useIsCpuCompositor();
-	const [format, setFormat] = useState<ExportFormat>("mp4");
+	const [format, setFormat] = useState<"mp4" | "gif" | "wav" | "m4a" | "srt" | "vtt">("mp4");
+	const [audioSelection, setAudioSelection] = useState("mix");
+	const [subtitleLanguage, setSubtitleLanguage] = useState("display");
+	const isAudio = format === "wav" || format === "m4a";
+	const isSubtitle = format === "srt" || format === "vtt";
+	const audioChoices = useMemo(() => {
+		const choices: { value: string; label: string }[] = [
+			{ value: "mix", label: t("creatorExports.fullMix") },
+		];
+		if (!document) return choices;
+		if (document.audioTracks.some((track) => track.recordingSource === "desktop"))
+			choices.push({ value: "desktop", label: t("creatorExports.desktop") });
+		if (document.audioTracks.some((track) => track.recordingSource === "microphone"))
+			choices.push({ value: "microphone", label: t("creatorExports.microphone") });
+		if (buildNativeClipList(document).some((clip) => clip.hasAudio))
+			choices.push({ value: "embedded", label: t("creatorExports.recordingAudio") });
+		const seen = new Set<string>();
+		for (const track of document.audioTracks) {
+			const id = trackGroupId(track);
+			if (seen.has(id)) continue;
+			seen.add(id);
+			choices.push({
+				value: `track:${id}`,
+				label:
+					track.label ||
+					document.assets.find((asset) => asset.id === track.assetId)?.label ||
+					t("creatorExports.audioTrack"),
+			});
+		}
+		return choices;
+	}, [document, t]);
 	const [quality, setQuality] = useState<ExportQuality>("good");
 	const [audioBitrate, setAudioBitrate] = useState(192_000);
 	const [fps, setFps] = useState<24 | 30 | 60>(60);
@@ -342,7 +376,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			.replace(/[^a-z0-9-_]+/gi, "_")
 			.replace(/^_+|_+$/g, "")
 			.slice(0, 60);
-		const suggested = `${safeName || "export"}${format === "gif" ? ".gif" : ".mp4"}`;
+		const suggested = `${safeName || "export"}.${format}`;
 
 		setPhase("configuring");
 		setError(null);
@@ -367,6 +401,36 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			return;
 		}
 
+		if (isSubtitle) {
+			try {
+				if (!pickedPath.toLowerCase().endsWith(`.${format}`))
+					throw new Error(t("creatorExports.matchExtension"));
+				const cues = subtitleCuesForExport(
+					document,
+					subtitleLanguage === "display"
+						? undefined
+						: subtitleLanguage === "original"
+							? null
+							: subtitleLanguage,
+				);
+				if (!cues.length) throw new Error(t("creatorExports.noCaptions"));
+				setPhase("writing");
+				const text = formatSubtitleFile(cues, format as "srt" | "vtt");
+				const bytes = new TextEncoder().encode(text);
+				const saved = await window.electronAPI.writeExportToPath(bytes.buffer, pickedPath);
+				if (generation !== pickerGeneration.current) return;
+				if (!saved.success) throw new Error(saved.message || t("exportDialog.exportFailed"));
+				setSavedPath(pickedPath);
+				setPhase("done");
+				toast.success(t("creatorExports.subtitlesSaved"));
+			} catch (err) {
+				if (generation !== pickerGeneration.current) return;
+				setError(err instanceof Error ? err.message : String(err));
+				setPhase("error");
+			}
+			return;
+		}
+
 		// Both formats go through the native D3D exporter — same clips, same scene,
 		// same frame walk in the compositor crate; only the container differs. There
 		// is no CPU/web fallback: that path silently regressed to an ultra-slow CPU
@@ -379,7 +443,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			activeExport.current = job;
 			setPhase("rendering");
 			// Render the real timeline when there are clips; else fall back to the fixture.
-			const clips = buildNativeClipList(document);
+			let clips = buildNativeClipList(document);
 			// GIF runs at its own frame rate, so the progress total has to use it.
 			const outFps = format === "gif" ? gifFrameRate : fps;
 			// Total frames the encoder will produce, known upfront from the timeline — the
@@ -391,7 +455,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			// region emits 80% of `duration * fps`, which is where the "frozen at ~80%" of
 			// OpenScreen#371 came from — the bar climbed to 80% and the export finished
 			// there. `outputFrameCount` mirrors the compositor's own span arithmetic.
-			const sceneDesc = buildSceneDescription(document);
+			let sceneDesc = buildSceneDescription(document);
 			const totalFrames = outputFrameCount(clips, sceneDesc.speedRegions, outFps);
 			const startedAt = Date.now();
 			const unsubscribeProgress = window.electronAPI?.onNativeExportProgress?.(
@@ -412,6 +476,11 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 			try {
 				// The webcam background effect is applied by the compositor from the scene,
 				// so the clip list needs no pre-rendering pass.
+				if (isAudio) {
+					const selected = selectAudioExport(clips, sceneDesc, audioSelection);
+					clips = selected.clips;
+					sceneDesc = selected.scene;
+				}
 				const exportClips = clips;
 
 				const sceneJson = JSON.stringify(sceneDesc);
@@ -419,8 +488,16 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 				if (exportClips.length === 0) {
 					throw new Error(t("exportDialog.nothingToExport"));
 				}
-				const stats =
-					format === "gif"
+				const stats = isAudio
+					? await exportAudioNative(
+							exportClips,
+							pickedPath,
+							sceneJson,
+							format as "wav" | "m4a",
+							{ fps, audioBitrate },
+							job.id,
+						)
+					: format === "gif"
 						? await exportGifNative(
 								exportClips,
 								pickedPath,
@@ -466,7 +543,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						if (result?.offer) setStarPrompt({ store: result.store });
 					})
 					.catch((err) => console.warn("[export] star prompt check failed:", err));
-				toast.success(t("exportDialog.exportedVideo"), {
+				toast.success(t(isAudio ? "creatorExports.audioSaved" : "exportDialog.exportedVideo"), {
 					description: `${pickedPath} · ${formatHms(stats.videoDurationS)} ${t("exportDialog.exportedVideoOf")} ${formatHms(stats.wallS)}`,
 					action: {
 						label: t("exportDialog.showInFolder"),
@@ -532,7 +609,108 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						onClick={() => setFormat("gif")}
 						disabled={isBusy}
 					/>
+					<FormatToggle
+						active={isAudio}
+						label={t("creatorExports.audio")}
+						icon={<FileAudio size={18} />}
+						onClick={() => setFormat("m4a")}
+						disabled={isBusy}
+					/>
+					<FormatToggle
+						active={isSubtitle}
+						label={t("creatorExports.subtitles")}
+						icon={<Captions size={18} />}
+						onClick={() => setFormat("srt")}
+						disabled={isBusy}
+					/>
 				</div>
+
+				{isAudio && (
+					<section style={{ display: "grid", gap: 12 }}>
+						<label>
+							{t("creatorExports.format")}
+							<select
+								className={styles.control}
+								aria-label={t("creatorExports.format")}
+								disabled={isBusy}
+								value={format}
+								onChange={(e) => setFormat(e.target.value as "wav" | "m4a")}
+							>
+								<option value="m4a">M4A (AAC)</option>
+								<option value="wav">WAV</option>
+							</select>
+						</label>
+						<label>
+							{t("creatorExports.source")}
+							<select
+								className={styles.control}
+								aria-label={t("creatorExports.source")}
+								disabled={isBusy}
+								value={audioSelection}
+								onChange={(e) => setAudioSelection(e.target.value)}
+							>
+								{audioChoices.map((choice) => (
+									<option key={choice.value} value={choice.value}>
+										{choice.label}
+									</option>
+								))}
+							</select>
+						</label>
+						<label>
+							{t("exportDialog.audioQuality")}
+							<select
+								className={styles.control}
+								aria-label={t("exportDialog.audioQuality")}
+								disabled={isBusy}
+								value={audioBitrate}
+								onChange={(e) => setAudioBitrate(Number(e.target.value))}
+							>
+								{[128, 192, 256, 320].map((rate) => (
+									<option key={rate} value={rate * 1000}>
+										AAC · {rate} kbps
+									</option>
+								))}
+							</select>
+						</label>
+						<p>{t("creatorExports.audioHint")}</p>
+					</section>
+				)}
+				{isSubtitle && (
+					<section style={{ display: "grid", gap: 12 }}>
+						<label>
+							{t("creatorExports.format")}
+							<select
+								className={styles.control}
+								aria-label={t("creatorExports.format")}
+								disabled={isBusy}
+								value={format}
+								onChange={(e) => setFormat(e.target.value as "srt" | "vtt")}
+							>
+								<option value="srt">SRT</option>
+								<option value="vtt">WebVTT</option>
+							</select>
+						</label>
+						<label>
+							{t("creatorExports.language")}
+							<select
+								className={styles.control}
+								aria-label={t("creatorExports.language")}
+								disabled={isBusy}
+								value={subtitleLanguage}
+								onChange={(e) => setSubtitleLanguage(e.target.value)}
+							>
+								<option value="display">{t("creatorExports.displayLanguage")}</option>
+								<option value="original">{t("creatorExports.originalLanguage")}</option>
+								{Object.keys(document ? getCaptionTranslations(document) : {}).map((language) => (
+									<option key={language} value={language}>
+										{language}
+									</option>
+								))}
+							</select>
+						</label>
+						<p>{t("creatorExports.subtitleHint")}</p>
+					</section>
+				)}
 
 				{format === "mp4" ? (
 					<section>
@@ -626,7 +804,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 							</div>
 						</div>
 					</section>
-				) : (
+				) : format === "gif" ? (
 					<section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
 						<div>
 							<div className={styles.groupLabel}>{t("exportDialog.frameRate")}</div>
@@ -680,7 +858,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 							{gifLoop ? t("exportDialog.loopOn") : t("exportDialog.loopOff")}
 						</div>
 					</section>
-				)}
+				) : null}
 
 				<ProgressBlock
 					phase={phase}
@@ -699,7 +877,7 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 					}}
 				/>
 
-				{cpuCompositor && phase !== "done" && (
+				{cpuCompositor && !isSubtitle && phase !== "done" && (
 					// Placed next to the export button, not in a toast: it has to land while
 					// the user is still deciding. A CPU export renders every effect correctly
 					// but takes minutes rather than seconds, and an unexplained ten-minute
@@ -758,7 +936,13 @@ export function ExportDialog({ open, onClose, document }: ExportDialogProps) {
 						) : (
 							<>
 								<Download size={14} />
-								{format === "gif" ? t("exportDialog.exportGif") : t("exportDialog.exportMp4")}
+								{isAudio
+									? t("creatorExports.exportAudio")
+									: isSubtitle
+										? t("creatorExports.exportSubtitles")
+										: format === "gif"
+											? t("exportDialog.exportGif")
+											: t("exportDialog.exportMp4")}
 							</>
 						)}
 					</button>

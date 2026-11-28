@@ -87,6 +87,7 @@
 		"videoFiles": "Tệp Video",
 		"audioFiles": "Tệp âm thanh",
 		"openscreenProject": "Dự án Reaction Station",
-		"allFiles": "Tất cả các tệp"
+		"allFiles": "Tất cả các tệp",
+		"saveExportFile": "Save exported file"
 	}
 }

@@ -2016,6 +2016,10 @@ export function NewEditorShell() {
 				onRecordingStart={handleVoiceoverRecordingStart}
 				onMuteProjectChange={handleVoiceoverMuteChange}
 				onRecordingStop={handleVoiceoverRecordingStop}
+				onRecordingPause={handleVoiceoverRecordingStop}
+				onRecordingResume={() => {
+					if (videoElement) playPreview(videoElement);
+				}}
 			/>
 		</div>
 	);

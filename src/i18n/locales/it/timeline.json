@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "Pausa",
+		"resume": "Riprendi",
+		"pausedHint": "La registrazione e il video sono in pausa. Premi Riprendi per continuare.",
+		"emptyTake": "Non è stato registrato alcun audio. Controlla il microfono nelle impostazioni dei dispositivi e riprova."
 	},
 	"context": {
 		"title": "Timeline actions",

@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "Pozastavit",
+		"resume": "Pokračovat",
+		"pausedHint": "Nahrávání i video jsou pozastavené. Pokračujte tlačítkem Pokračovat.",
+		"emptyTake": "Nebyl nahrán žádný zvuk. Zkontrolujte mikrofon v nastavení zařízení a zkuste to znovu."
 	},
 	"context": {
 		"title": "Timeline actions",

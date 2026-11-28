@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NativeBridgeRequestError } from "./client";
-import { cancelExportNative, exportGifNative, exportMultiNative } from "./compositorViewClient";
+import {
+	cancelExportNative,
+	exportAudioNative,
+	exportGifNative,
+	exportMultiNative,
+} from "./compositorViewClient";
 import type { NativeBridgeRequest } from "./contracts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -52,10 +57,38 @@ describe("export bridge client", () => {
 		for (const run of [
 			() => exportGifNative([], "/tmp/test.gif", undefined, undefined, "gif-2"),
 			() => exportMultiNative([], "/tmp/test.mp4", undefined, undefined, "mp4-2"),
+			() => exportAudioNative([], "/tmp/test.wav", "{}", "wav", {}, "audio-2"),
 		]) {
 			const error = await run().catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(NativeBridgeRequestError);
 			expect(error).toMatchObject({ code: "CANCELLED", message: "Export cancelled." });
 		}
 	});
+});
+
+it("passes the audio format, scene and cancellation ID to the native bridge", async () => {
+	const invoke = vi.fn(async (_request: NativeBridgeRequest) => ({ ok: true, data: {} }));
+	vi.stubGlobal("window", { electronAPI: { invokeNativeBridge: invoke } });
+	await exportAudioNative(
+		[],
+		"/tmp/mix.wav",
+		"{}",
+		"wav",
+		{ fps: 60, audioBitrate: 320000 },
+		"audio-1",
+	);
+	expect(invoke.mock.calls[0]?.[0]).toEqual(
+		expect.objectContaining({
+			domain: "compositor",
+			action: "exportAudio",
+			payload: {
+				clips: [],
+				outPath: "/tmp/mix.wav",
+				sceneJson: "{}",
+				format: "wav",
+				params: { fps: 60, audioBitrate: 320000 },
+				exportId: "audio-1",
+			},
+		}),
+	);
 });

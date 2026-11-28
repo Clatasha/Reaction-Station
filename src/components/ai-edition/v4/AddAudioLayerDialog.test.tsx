@@ -24,8 +24,9 @@ vi.mock("@/lib/ai-edition/timeline/duration", () => ({
 /** A MediaRecorder stand-in that records whether it was ever stopped. */
 class FakeRecorder {
 	static instances: FakeRecorder[] = [];
-	state: "inactive" | "recording" = "inactive";
+	state: "inactive" | "recording" | "paused" = "inactive";
 	stopped = false;
+	empty = false;
 	ondataavailable: ((e: { data: Blob }) => void) | null = null;
 	onstop: (() => void) | null = null;
 	mimeType = "audio/webm";
@@ -38,7 +39,14 @@ class FakeRecorder {
 	start() {
 		this.state = "recording";
 	}
+	pause() {
+		this.state = "paused";
+	}
+	resume() {
+		this.state = "recording";
+	}
 	stop() {
+		if (!this.empty) this.ondataavailable?.({ data: new Blob(["recorded audio"]) });
 		this.stopped = true;
 		this.state = "inactive";
 		this.onstop?.();
@@ -193,4 +201,65 @@ it("releases a microphone granted after the popup has closed", async () => {
 	grant?.({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream);
 	await vi.waitFor(() => expect(stopTrack).toHaveBeenCalled());
 	expect(props.onRecordingStart).not.toHaveBeenCalled();
+});
+
+it("pauses and resumes one take without moving its anchor or counting paused time", async () => {
+	let now = 100;
+	const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+	const save = vi.fn(async () => ({ success: true, path: "/recordings/take.webm" }));
+	const pause = vi.fn(),
+		resume = vi.fn();
+	vi.stubGlobal(
+		"Blob",
+		class extends Blob {
+			async arrayBuffer() {
+				return new ArrayBuffer(8);
+			}
+		},
+	);
+	window.electronAPI = { saveRecordedVoiceover: save } as unknown as typeof window.electronAPI;
+	addAudioAsset.mockResolvedValue({ id: "take" });
+	const { props } = renderDialog({ onRecordingPause: pause, onRecordingResume: resume });
+	try {
+		fireEvent.click(screen.getByText("audio.record"));
+		await vi.waitFor(() => expect(FakeRecorder.instances).toHaveLength(1));
+		const recorder = FakeRecorder.instances[0];
+		now = 2100;
+		fireEvent.click(screen.getByText("audio.pause"));
+		expect(recorder.state).toBe("paused");
+		now = 12100;
+		fireEvent.click(screen.getByText("audio.resume"));
+		expect(recorder.state).toBe("recording");
+		now = 15100;
+		fireEvent.click(screen.getByText("audio.stop"));
+		fireEvent.click(screen.getByText("audio.addTake"));
+		await vi.waitFor(() => expect(props.onComplete).toHaveBeenCalledWith("take", 5));
+		expect(props.onRecordingStart).toHaveBeenCalledOnce();
+		expect(pause).toHaveBeenCalledOnce();
+		expect(resume).toHaveBeenCalledOnce();
+		expect(props.onRecordingStop).toHaveBeenCalledOnce();
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+it("rejects an empty take instead of enabling Add take", async () => {
+	renderDialog();
+	fireEvent.click(screen.getByText("audio.record"));
+	await vi.waitFor(() => expect(FakeRecorder.instances).toHaveLength(1));
+	FakeRecorder.instances[0].empty = true;
+	fireEvent.click(screen.getByText("audio.stop"));
+	expect(screen.getByText("audio.addTake")).toBeDisabled();
+});
+
+it("stops a paused take and releases the microphone when closed", async () => {
+	const { unmount, props } = renderDialog();
+	fireEvent.click(screen.getByText("audio.record"));
+	await vi.waitFor(() => expect(FakeRecorder.instances).toHaveLength(1));
+	fireEvent.click(screen.getByText("audio.pause"));
+	unmount();
+	expect(FakeRecorder.instances[0].stopped).toBe(true);
+	expect(stopTrack).toHaveBeenCalled();
+	expect(props.onRecordingStop).toHaveBeenCalled();
+	expect(addAudioAsset).not.toHaveBeenCalled();
 });

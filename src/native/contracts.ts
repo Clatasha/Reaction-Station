@@ -876,6 +876,19 @@ export type NativeBridgeRequest =
 	  }
 	| {
 			domain: "compositor";
+			action: "exportAudio";
+			payload: {
+				exportId: string;
+				clips: CompositorClipInput[];
+				outPath: string;
+				sceneJson: string;
+				params?: CompositorExportParams;
+				format: "wav" | "m4a";
+			};
+			requestId?: string;
+	  }
+	| {
+			domain: "compositor";
 			action: "exportMulti";
 			payload: {
 				exportId?: string;

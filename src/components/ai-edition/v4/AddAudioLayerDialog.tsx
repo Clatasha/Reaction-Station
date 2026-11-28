@@ -10,7 +10,7 @@
 // `onComplete` — placing the track on the timeline (span, anchor, inspector
 // selection) is the caller's job, exactly like the other add* flows.
 
-import { Mic, RefreshCw, StopCircle, Upload, X } from "lucide-react";
+import { Mic, Pause, Play, RefreshCw, StopCircle, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
@@ -49,6 +49,8 @@ export function AddAudioLayerDialog({
 	onComplete,
 	onRecordingStart,
 	onRecordingStop,
+	onRecordingPause,
+	onRecordingResume,
 	onMuteProjectChange,
 }: {
 	open: boolean;
@@ -57,6 +59,8 @@ export function AddAudioLayerDialog({
 	onComplete: (assetId: string, durationSec: number) => void;
 	onRecordingStart: () => void;
 	onRecordingStop: () => void;
+	onRecordingPause?: () => void;
+	onRecordingResume?: () => void;
 	onMuteProjectChange?: (muted: boolean) => void;
 }) {
 	const t = useScopedT("timeline");
@@ -83,6 +87,10 @@ export function AddAudioLayerDialog({
 	}, [open, refreshDevices]);
 
 	const [recording, setRecording] = useState(false);
+	const [paused, setPaused] = useState(false);
+	const pausedRef = useRef(false);
+	const activeMsRef = useRef(0);
+
 	useEffect(() => {
 		onMuteProjectChange?.(recording && muteProject);
 		return () => onMuteProjectChange?.(false);
@@ -92,6 +100,10 @@ export function AddAudioLayerDialog({
 	const streamRef = useRef<MediaStream | null>(null);
 	const chunksRef = useRef<Blob[]>([]);
 	const startedAtRef = useRef(0);
+	const activeElapsed = useCallback(
+		() => activeMsRef.current + (pausedRef.current ? 0 : performance.now() - startedAtRef.current),
+		[],
+	);
 	const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 	// Set when the user cancels (closes the dialog mid-take) — the stop handler
 	// then discards the blob instead of importing it as a layer.
@@ -106,6 +118,9 @@ export function AddAudioLayerDialog({
 		if (open) {
 			setBusy(false);
 			setRecording(false);
+			setPaused(false);
+			pausedRef.current = false;
+			activeMsRef.current = 0;
 			recordingRef.current = false;
 			setElapsedSec(0);
 			setPendingTake(null);
@@ -142,11 +157,37 @@ export function AddAudioLayerDialog({
 		const recorder = recorderRef.current;
 		// `recorder.onstop` (registered at start) owns the save path.
 		if (recorder && recorder.state !== "inactive") {
+			// Freeze duration before MediaRecorder flushes its final chunk.
+			if (!pausedRef.current) {
+				activeMsRef.current += performance.now() - startedAtRef.current;
+				pausedRef.current = true;
+			}
 			recorder.stop();
 		}
 		for (const track of streamRef.current?.getTracks() ?? []) track.stop();
 		streamRef.current = null;
 	}, []);
+
+	const togglePause = () => {
+		const recorder = recorderRef.current;
+		if (!recorder || recorder.state === "inactive") return;
+		if (recorder.state === "recording") {
+			recorder.pause();
+			activeMsRef.current += performance.now() - startedAtRef.current;
+			pausedRef.current = true;
+			setPaused(true);
+			setElapsedSec(activeMsRef.current / 1000);
+			onRecordingPause?.();
+		} else {
+			// Resume the same take without invoking onRecordingStart: that
+			// callback captures the original timeline anchor only once.
+			onRecordingResume?.();
+			recorder.resume();
+			startedAtRef.current = performance.now();
+			pausedRef.current = false;
+			setPaused(false);
+		}
+	};
 
 	const cancelRecording = useCallback(() => {
 		discardRef.current = true;
@@ -219,16 +260,24 @@ export function AddAudioLayerDialog({
 				const blob = new Blob(chunksRef.current, {
 					type: recorder.mimeType || "audio/webm",
 				});
-				const duration = (performance.now() - startedAtRef.current) / 1000;
+				const duration = activeElapsed() / 1000;
 				const discarded = discardRef.current;
 				discardRef.current = false;
 				setRecording(false);
 				recordingRef.current = false;
 				setElapsedSec(0);
 				onRecordingStop();
+				setPaused(false);
 				if (discarded) return;
+				if (blob.size === 0 || duration <= 0) {
+					toast.error(t("audio.emptyTake"));
+					return;
+				}
 				setPendingTake({ blob, duration });
 			};
+			activeMsRef.current = 0;
+			pausedRef.current = false;
+			setPaused(false);
 			startedAtRef.current = performance.now();
 			discardRef.current = false;
 			recorder.start(250);
@@ -237,7 +286,7 @@ export function AddAudioLayerDialog({
 			setElapsedSec(0);
 			onRecordingStart();
 			timerRef.current = setInterval(() => {
-				setElapsedSec((performance.now() - startedAtRef.current) / 1000);
+				setElapsedSec(activeElapsed() / 1000);
 			}, 200);
 		} catch {
 			for (const track of streamRef.current?.getTracks() ?? []) track.stop();
@@ -246,7 +295,16 @@ export function AddAudioLayerDialog({
 		} finally {
 			if (request === requestRef.current) setBusy(false);
 		}
-	}, [busy, deviceId, cleanInput, refreshDevices, onRecordingStart, onRecordingStop, t]);
+	}, [
+		busy,
+		deviceId,
+		cleanInput,
+		refreshDevices,
+		onRecordingStart,
+		onRecordingStop,
+		t,
+		activeElapsed,
+	]);
 	const saveTake = async () => {
 		if (!pendingTake || busy) return;
 		const request = requestRef.current;
@@ -390,6 +448,12 @@ export function AddAudioLayerDialog({
 					{recording ? <StopCircle size={32} /> : <Mic size={30} />}
 					<span>{recording ? t("audio.stop") : t("audio.record")}</span>
 				</button>
+				{recording && (
+					<button type="button" className={styles.voiceoverBarBtn} onClick={togglePause}>
+						{paused ? <Play size={18} /> : <Pause size={18} />}
+						{t(paused ? "audio.resume" : "audio.pause")}
+					</button>
+				)}
 				<output aria-live={recording ? "off" : "polite"}>
 					{t("audio.recordTime")}{" "}
 					{Math.floor((pendingTake?.duration ?? elapsedSec) / 60)
@@ -402,7 +466,7 @@ export function AddAudioLayerDialog({
 				</output>
 				<p>
 					{recording
-						? t("audio.recordingHint")
+						? t(paused ? "audio.pausedHint" : "audio.recordingHint")
 						: pendingTake
 							? t("audio.takeReady")
 							: t("audio.subtitle")}

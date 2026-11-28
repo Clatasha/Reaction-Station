@@ -492,5 +492,27 @@
 		"locateFile": "Locate file",
 		"replaceFile": "Replace file",
 		"delete": "Delete"
+	},
+	"creatorExports": {
+		"audio": "Audio only",
+		"subtitles": "Subtitles",
+		"format": "File format",
+		"source": "Audio source",
+		"fullMix": "Complete timeline mix",
+		"desktop": "Desktop audio",
+		"microphone": "Microphone audio",
+		"recordingAudio": "Embedded recording audio",
+		"audioTrack": "Audio track",
+		"language": "Subtitle language",
+		"displayLanguage": "Current caption language",
+		"originalLanguage": "Original transcript",
+		"audioHint": "Exports the edited timeline audio, including cuts, levels, fades and ducking. Individual tracks keep their timeline position. WAV is decoded from the AAC mix. Preparation can take about as long as a video export.",
+		"subtitleHint": "Exports transcript captions with the timeline cuts and speed changes applied. Captions do not need to be visible in the video.",
+		"noCaptions": "No captions to export. Transcribe the media on your caption lane first.",
+		"subtitlesSaved": "Subtitles exported",
+		"audioSaved": "Audio exported",
+		"exportAudio": "Export audio",
+		"exportSubtitles": "Export subtitles",
+		"matchExtension": "Use the file extension matching your selected format."
 	}
 }

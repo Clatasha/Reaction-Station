@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "暂停",
+		"resume": "继续",
+		"pausedHint": "录音和视频已暂停，点击“继续”接着录制。",
+		"emptyTake": "未录制到音频。请在设备设置中检查麦克风，然后重试。"
 	},
 	"context": {
 		"title": "Timeline actions",

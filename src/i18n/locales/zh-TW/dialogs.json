@@ -87,6 +87,7 @@
 		"videoFiles": "影片檔案",
 		"audioFiles": "音訊檔案",
 		"openscreenProject": "Reaction Station 專案",
-		"allFiles": "所有檔案"
+		"allFiles": "所有檔案",
+		"saveExportFile": "Save exported file"
 	}
 }

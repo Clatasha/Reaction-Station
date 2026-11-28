@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "暫停",
+		"resume": "繼續",
+		"pausedHint": "錄音與影片已暫停，點擊「繼續」接著錄製。",
+		"emptyTake": "未錄製到音訊。請在裝置設定中檢查麥克風，然後重試。"
 	},
 	"context": {
 		"title": "Timeline actions",

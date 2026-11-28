@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "Tạm dừng",
+		"resume": "Tiếp tục",
+		"pausedHint": "Bản ghi âm và video đã tạm dừng. Nhấn Tiếp tục để ghi tiếp.",
+		"emptyTake": "Không ghi được âm thanh. Hãy kiểm tra micrô trong phần cài đặt thiết bị rồi thử lại."
 	},
 	"context": {
 		"title": "Timeline actions",

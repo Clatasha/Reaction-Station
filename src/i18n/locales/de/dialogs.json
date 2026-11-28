@@ -87,6 +87,7 @@
 		"videoFiles": "Videodateien",
 		"audioFiles": "Audiodateien",
 		"openscreenProject": "Reaction Station-Projekt",
-		"allFiles": "Alle Dateien"
+		"allFiles": "Alle Dateien",
+		"saveExportFile": "Save exported file"
 	}
 }

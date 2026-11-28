@@ -113,7 +113,11 @@
 		"muteProject": "Mute project while recording",
 		"recordTime": "Record time",
 		"takeReady": "Take ready. Add it to the timeline or record again.",
-		"addTake": "Add to timeline"
+		"addTake": "Add to timeline",
+		"pause": "إيقاف مؤقت",
+		"resume": "استئناف",
+		"pausedHint": "التسجيل والفيديو متوقفان مؤقتًا. اضغط على استئناف للمتابعة.",
+		"emptyTake": "لم يُسجَّل أي صوت. تحقّق من الميكروفون في إعدادات الأجهزة وحاول مرة أخرى."
 	},
 	"context": {
 		"title": "Timeline actions",

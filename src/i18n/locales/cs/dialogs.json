@@ -87,6 +87,7 @@
 		"videoFiles": "Video soubory",
 		"audioFiles": "Zvukové soubory",
 		"openscreenProject": "Projekt Reaction Station",
-		"allFiles": "Všechny soubory"
+		"allFiles": "Všechny soubory",
+		"saveExportFile": "Save exported file"
 	}
 }

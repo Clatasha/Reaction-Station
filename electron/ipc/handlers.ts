@@ -1,4 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
@@ -4114,9 +4115,12 @@ export function registerIpcHandlers(
 		async (event, fileName: string, exportFolder?: string) => {
 			try {
 				const isGif = fileName.toLowerCase().endsWith(".gif");
-				const filters = isGif
-					? [{ name: mainT("dialogs", "fileDialogs.gifImage"), extensions: ["gif"] }]
-					: [{ name: mainT("dialogs", "fileDialogs.mp4Video"), extensions: ["mp4"] }];
+				const extension = path.extname(fileName).toLowerCase().slice(1);
+				const filters = ["wav", "m4a", "srt", "vtt"].includes(extension)
+					? [{ name: extension.toUpperCase(), extensions: [extension] }]
+					: isGif
+						? [{ name: mainT("dialogs", "fileDialogs.gifImage"), extensions: ["gif"] }]
+						: [{ name: mainT("dialogs", "fileDialogs.mp4Video"), extensions: ["mp4"] }];
 
 				// Prefer the user's last export folder if it still exists, else ~/Downloads.
 				// Validate here because the renderer can't stat the filesystem.
@@ -4135,9 +4139,11 @@ export function registerIpcHandlers(
 					}
 				}
 				const dialogOptions: Electron.SaveDialogOptions = {
-					title: isGif
-						? mainT("dialogs", "fileDialogs.saveGif")
-						: mainT("dialogs", "fileDialogs.saveVideo"),
+					title: ["wav", "m4a", "srt", "vtt"].includes(extension)
+						? mainT("dialogs", "fileDialogs.saveExportFile")
+						: isGif
+							? mainT("dialogs", "fileDialogs.saveGif")
+							: mainT("dialogs", "fileDialogs.saveVideo"),
 					defaultPath: path.join(defaultDir, fileName),
 					filters,
 					properties: ["createDirectory", "showOverwriteConfirmation"],
@@ -4194,13 +4200,26 @@ export function registerIpcHandlers(
 				return { success: false, message: "Invalid path" };
 			}
 			const lower = filePath.toLowerCase();
-			if (!lower.endsWith(".mp4") && !lower.endsWith(".gif")) {
+			if (![".mp4", ".gif", ".srt", ".vtt"].some((ext) => lower.endsWith(ext))) {
 				return { success: false, message: "Invalid file type" };
 			}
 
 			const normalizedPath = path.normalize(filePath);
 			await fs.mkdir(path.dirname(normalizedPath), { recursive: true });
-			await fs.writeFile(normalizedPath, Buffer.from(videoData));
+			if (lower.endsWith(".srt") || lower.endsWith(".vtt")) {
+				const temporary = path.join(
+					path.dirname(normalizedPath),
+					`.reaction-subtitles-${randomUUID()}${path.extname(normalizedPath)}`,
+				);
+				try {
+					await fs.writeFile(temporary, Buffer.from(videoData), { flag: "wx" });
+					await fs.rename(temporary, normalizedPath);
+				} finally {
+					await fs.rm(temporary, { force: true });
+				}
+			} else {
+				await fs.writeFile(normalizedPath, Buffer.from(videoData));
+			}
 
 			return {
 				success: true,
