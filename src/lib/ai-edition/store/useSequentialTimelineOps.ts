@@ -1,3 +1,4 @@
+import { enqueueDocumentMutation } from "./documentMutationQueue";
 // ponytail: serialise timeline-edit saves so two rapid calls don't race
 // each other's save and overwrite one another in the store. The previous
 // in-component implementation in NewEditorShell.tsx had a subtle race
@@ -22,12 +23,14 @@
 // share the queue with the ops. Anything that reads the doc and saves it
 // back belongs here.
 //
-// Errors are swallowed when advancing the queue ref so a failed save
+// The queue is shared with background hydration and transcription, which can
+// otherwise replace newly imported audio with an older document snapshot.
+// Errors are swallowed when advancing the queue so a failed save
 // doesn't poison the queue (the next call still has a resolved promise
 // to chain off). The original promise returned to the caller is NOT
 // swallowed — the caller can await it and observe the rejection.
 
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import type { AxcutTimelineOperation } from "@/lib/ai-edition/document/operations";
 import type { AxcutDocument } from "@/lib/ai-edition/schema";
 import { type DocumentWriteOptions, useProjectStore } from "./projectStore";
@@ -77,21 +80,7 @@ export function useSequentialTimelineOps(options: {
 	saveDocument: (doc: AxcutDocument, opts: DocumentWriteOptions) => Promise<boolean>;
 }): SequentialTimelineOps {
 	const { fallbackDocument, saveDocument } = options;
-	const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
-
-	const enqueue = useCallback(<T>(task: () => Promise<T> | T): Promise<T> => {
-		const queued = saveQueueRef.current.then(() => task());
-		// Swallow rejection when advancing the queue so a failed save
-		// doesn't poison the queue — the next call still has a
-		// resolved promise to chain off. The original `queued` is
-		// returned to the caller, who can await it and observe the
-		// rejection.
-		saveQueueRef.current = queued.then(
-			() => undefined,
-			() => undefined,
-		);
-		return queued;
-	}, []);
+	const enqueue = enqueueDocumentMutation;
 
 	const apply = useCallback(
 		(op: AxcutTimelineOperation, opts: DocumentWriteOptions): Promise<AxcutDocument | null> =>
@@ -106,7 +95,7 @@ export function useSequentialTimelineOps(options: {
 				const applied = applyTimelineOperation(doc, op);
 				return (await saveDocument(applied.document, opts)) ? applied.document : null;
 			}),
-		[enqueue, fallbackDocument, saveDocument],
+		[fallbackDocument, saveDocument],
 	);
 
 	return { apply, enqueue };

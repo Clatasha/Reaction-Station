@@ -83,3 +83,27 @@ Do not merge/open a build-triggering PR yet.
 
 The prior stability batch's native export-tail and playback checks remain required.
 No release promotion is implied by the local checks.
+
+
+## Packaged smoke-test save race (2026-12-02)
+
+Run `46965684294` successfully compiled and packaged the installer, then failed the
+persisted two-audio-track assertion in the recorder smoke test. A deterministic
+regression reproduced the same zero-track state: a transcription result captured
+before the recording audio attachment was saved afterward and replaced the newer
+project snapshot.
+
+Timeline/import mutations, transcription success/failure bookkeeping, and video/
+audio metadata backfills now share one renderer mutation queue. Background work
+reads the document after prior mutations settle, retaining the project's latest
+tracks rather than saving a pre-import snapshot. Project/run checks are repeated
+inside the queue. The smoke test still requires both saved recording audio tracks;
+its failure diagnostics now retain console warnings/errors as well.
+
+The regression failed before the change (zero tracks) and passes after (two tracks,
+embedded mix suppressed, transcript present). Targeted editor/store checks: 132
+passed. App and test TypeScript checks passed. Full run: 4409 passed, one skipped,
+one previously documented reverse-copy failure; three suites initially failed to
+load Electron during runtime installation and passed when rerun after installation.
+Windows packaged smoke verification remains pending on the restarted build. No
+release promotion or relaxed smoke assertion is included.

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { attachRecordingAudio } from "@/components/ai-edition/recordingAudioImport";
 import { toastText } from "@/i18n/toastText";
 import type { AxcutDocument, AxcutTranscript } from "../schema";
+import { enqueueDocumentMutation } from "./documentMutationQueue";
 import { useProjectStore } from "./projectStore";
 import { useTranscriptionStore, whenTranscriptionIdle } from "./transcriptionStore";
 
@@ -125,6 +128,62 @@ describe("useTranscriptionStore", () => {
 		vi.clearAllMocks();
 		// biome-ignore lint/suspicious/noExplicitAny: test-only stub of the preload bridge
 		delete (window as any).electronAPI;
+	});
+
+	it("keeps imported recording audio when a transcript finishes during the import", async () => {
+		const doc = makeDoc(["asset_1"]);
+		doc.audioTracks = [];
+		doc.assets[0].durationSec = 2;
+		doc.timeline.clips = [
+			{
+				id: "c",
+				assetId: "asset_1",
+				sourceStartSec: 0,
+				sourceEndSec: 2,
+				timelineStartSec: 0,
+				timelineEndSec: 2,
+				wordRefs: [],
+				origin: "user",
+				reason: "",
+			},
+		];
+		const sources = (["microphone", "desktop"] as const).map((source) => ({
+			source,
+			asset: {
+				id: source,
+				kind: "audio" as const,
+				label: source,
+				originalPath: `/tmp/${source}.wav`,
+				durationSec: 2,
+				cameraTrack: null,
+			},
+		}));
+		doc.assets.push(...sources.map((entry) => entry.asset));
+		loadDocument(doc);
+		const importing = deferred(),
+			transcriptSave = deferred();
+		bridgeMocks.save.mockImplementation(async (document: AxcutDocument) => {
+			if (document.transcripts.length) await transcriptSave.promise;
+			return { success: true, document };
+		});
+		transcribeMocks.transcribeAsset.mockResolvedValue(transcriptFor("asset_1"));
+		const imported = enqueueDocumentMutation(async () => {
+			await importing.promise;
+			const current = useProjectStore.getState();
+			await current.saveDocument(
+				attachRecordingAudio(current.document!, "/tmp/asset_1.mp4", sources),
+				{ history: false },
+			);
+		});
+		useTranscriptionStore.getState().sync(doc);
+		await vi.waitFor(() => expect(transcribeMocks.transcribeAsset).toHaveBeenCalled());
+		importing.release();
+		await imported;
+		transcriptSave.release();
+		await whenTranscriptionIdle();
+		expect(useProjectStore.getState().document?.audioTracks).toHaveLength(2);
+		expect(useProjectStore.getState().document?.assets[0].sourceAudioMuted).toBe(true);
+		expect(useProjectStore.getState().document?.transcripts).toHaveLength(1);
 	});
 
 	it("transcribes every asset that has no transcript, one at a time", async () => {

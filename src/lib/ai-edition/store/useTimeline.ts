@@ -9,6 +9,7 @@ import {
 	removeLinkedEditorItems,
 } from "../document/editorTracks";
 import { splitClipAtPlayhead } from "../document/splitClip";
+import { enqueueDocumentMutation } from "./documentMutationQueue";
 // Hook: region mutations for the new editor shell. Wraps the project store
 // with typed add/remove/select operations for zoom, trim, annotation, and
 // speed regions. Each add creates a 2-second region at the current playhead
@@ -256,38 +257,40 @@ export function useTimeline() {
 				if (entry.video || entry.camera) probed[a.id] = entry;
 			}
 			if (Object.keys(probed).length === 0) return;
-			// The store only takes a document once its save returns, so a write still in flight
-			// (the fresh-recording auto-zooms, typically) is invisible here. Building on the store
-			// before it lands and saving after it would erase it. Wait it out; on a timeout,
-			// write nothing and let a later run probe again.
-			if ((await waitForDocumentSaves()) === "timeout") {
-				for (const id of Object.keys(probed)) probedAssetIdsRef.current.delete(id);
-				return;
-			}
-			// Re-read fresh state so a concurrent edit made while probing isn't stomped.
-			const current = useProjectStore.getState().document;
-			if (!current || current.project.id !== originatingProjectId) return;
-			// `history: false` — see the comment above: a backfill nobody asked for must
-			// not become the thing the next Ctrl+Z reverses.
-			await useProjectStore.getState().saveDocument(
-				{
-					...current,
-					assets: current.assets.map((a) => {
-						const found = probed[a.id];
-						if (!found) return a;
-						return {
-							...a,
-							...(found.video
-								? { video: { codec: "unknown", fps: 0, ...a.video, ...found.video } }
-								: {}),
-							...(found.camera && a.cameraTrack
-								? { cameraTrack: { ...a.cameraTrack, ...found.camera } }
-								: {}),
-						};
-					}),
-				},
-				{ history: false },
-			);
+			await enqueueDocumentMutation(async () => {
+				// The store only takes a document once its save returns, so a write still in flight
+				// (the fresh-recording auto-zooms, typically) is invisible here. Building on the store
+				// before it lands and saving after it would erase it. Wait it out; on a timeout,
+				// write nothing and let a later run probe again.
+				if ((await waitForDocumentSaves()) === "timeout") {
+					for (const id of Object.keys(probed)) probedAssetIdsRef.current.delete(id);
+					return;
+				}
+				// Re-read fresh state so a concurrent edit made while probing isn't stomped.
+				const current = useProjectStore.getState().document;
+				if (!current || current.project.id !== originatingProjectId) return;
+				// `history: false` — see the comment above: a backfill nobody asked for must
+				// not become the thing the next Ctrl+Z reverses.
+				await useProjectStore.getState().saveDocument(
+					{
+						...current,
+						assets: current.assets.map((a) => {
+							const found = probed[a.id];
+							if (!found) return a;
+							return {
+								...a,
+								...(found.video
+									? { video: { codec: "unknown", fps: 0, ...a.video, ...found.video } }
+									: {}),
+								...(found.camera && a.cameraTrack
+									? { cameraTrack: { ...a.cameraTrack, ...found.camera } }
+									: {}),
+							};
+						}),
+					},
+					{ history: false },
+				);
+			});
 		})();
 	}, [document]);
 
@@ -315,34 +318,33 @@ export function useTimeline() {
 		// came meant a document change that re-entered this effect while asset #1 was
 		// still awaiting found #2+ unmarked and probed them a second time.
 		for (const a of missing) probedAudioAssetIdsRef.current.add(a.id);
-		let cancelled = false;
+		const originatingProjectId = document.project.id;
 		void (async () => {
 			const probed: Record<string, number> = {};
 			for (const a of missing) {
 				const durationSec = await probeAudioDuration(toFileUrl(a.originalPath));
 				if (durationSec != null && durationSec > 0) probed[a.id] = durationSec;
 			}
-			if (cancelled || Object.keys(probed).length === 0) return;
-			const current = useProjectStore.getState().document;
-			if (!current) return;
-			await useProjectStore.getState().saveDocument(
-				{
-					...current,
-					assets: current.assets.map((a) =>
-						probed[a.id] ? { ...a, durationSec: probed[a.id] } : a,
-					),
-					audioTracks: current.audioTracks.map((t) =>
-						probed[t.assetId] && !(t.durationSec > 0)
-							? { ...t, durationSec: probed[t.assetId] }
-							: t,
-					),
-				},
-				{ history: false },
-			);
+			if (Object.keys(probed).length === 0) return;
+			await enqueueDocumentMutation(async () => {
+				const current = useProjectStore.getState().document;
+				if (!current || current.project.id !== originatingProjectId) return;
+				await useProjectStore.getState().saveDocument(
+					{
+						...current,
+						assets: current.assets.map((a) =>
+							probed[a.id] ? { ...a, durationSec: probed[a.id] } : a,
+						),
+						audioTracks: current.audioTracks.map((t) =>
+							probed[t.assetId] && !(t.durationSec > 0)
+								? { ...t, durationSec: probed[t.assetId] }
+								: t,
+						),
+					},
+					{ history: false },
+				);
+			});
 		})();
-		return () => {
-			cancelled = true;
-		};
 	}, [document]);
 
 	// Every add* below anchors the new region to the clip(s) it covers before storing it.

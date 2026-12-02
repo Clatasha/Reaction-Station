@@ -19,6 +19,7 @@ const application = await electron.launch({
 let editor;
 let lastProxyStatus;
 const editorErrors = [];
+const editorConsole = [];
 const mainOutput = [];
 application.process().stderr?.on("data", (chunk) => mainOutput.push(String(chunk)));
 try {
@@ -182,6 +183,10 @@ try {
 	editor.on("pageerror", (error) => editorErrors.push(error.message));
 	editor.on("console", (message) => {
 		if (message.text().startsWith("[library]")) editorErrors.push(message.text());
+		if (["warning", "error"].includes(message.type())) {
+			editorConsole.push(message.text());
+			if (editorConsole.length > 100) editorConsole.shift();
+		}
 	});
 	await editor.getByText("Microphone", { exact: true }).last().waitFor({ timeout: 60_000 });
 	await editor.getByText("Desktop audio", { exact: true }).last().waitFor({ timeout: 60_000 });
@@ -604,6 +609,7 @@ try {
 			"Editor diagnostics:",
 			JSON.stringify({
 				errors: editorErrors,
+				console: editorConsole,
 				mainOutput: mainOutput.join("").slice(-12000),
 				proxyStatus: lastProxyStatus,
 				toasts: await editor
