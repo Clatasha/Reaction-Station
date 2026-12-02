@@ -76,6 +76,10 @@ jobs:
           node scripts/check-preview-proxy-runtime.mjs electron/native/bin/win32-x64/ffmpeg-shared.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # Fail before the expensive native builds if the required runtime cannot be staged.
+      - name: Verify webcam background runtime
+        run: npm run fetch:onnxruntime
+
       # Build our own speech helper; forks do not inherit upstream Actions artifacts.
       - name: Install Vulkan SDK for speech-to-text
         uses: jakoch/install-vulkan-sdk-action@v1

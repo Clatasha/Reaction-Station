@@ -24,7 +24,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stagedMismatch, stampPathFor, writeStamp } from "./fetch-onnxruntime.mjs";
+import {
+	libraryPathFor,
+	stagedMismatch,
+	stampPathFor,
+	verify,
+	writeStamp,
+} from "./fetch-onnxruntime.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(HERE, "fetch-onnxruntime.mjs"), "utf8");
@@ -171,4 +177,48 @@ describe("fetch-onnxruntime staged library", () => {
 		const bin = path.join(HERE, "..", "electron", "native", "bin");
 		expect(path.dirname(stampPathFor("darwin-arm64"))).toBe(bin);
 	});
+});
+
+describe("multi-architecture runtime packages", () => {
+	it("selects x64 by its exact member path instead of the first DLL", () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reaction-ort-arch-"));
+		try {
+			for (const arch of ["arm64", "x64"]) {
+				const file = path.join(dir, "runtimes", `win-${arch}`, "native", "onnxruntime.dll");
+				fs.mkdirSync(path.dirname(file), { recursive: true });
+				fs.writeFileSync(file, arch);
+			}
+			const file = libraryPathFor(dir, {
+				member: "onnxruntime.dll",
+				memberPath: "runtimes/win-x64/native/onnxruntime.dll",
+			});
+			expect(fs.readFileSync(file, "utf8")).toBe("x64");
+			expect(
+				libraryPathFor(dir, {
+					member: "onnxruntime.dll",
+					memberPath: "runtimes/win-missing/native/onnxruntime.dll",
+				}),
+			).toBeNull();
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+it("retains binary/version/license validation for the NuGet DLL", () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reaction-ort-validation-"));
+	try {
+		const dll = path.join(dir, "onnxruntime.dll"),
+			license = path.join(dir, "LICENSE");
+		fs.writeFileSync(
+			dll,
+			Buffer.concat([Buffer.from([0x4d, 0x5a]), Buffer.from(`\0${version}\0`)]),
+		);
+		fs.writeFileSync(license, "MIT License\n");
+		expect(verify(dll, license, "win32")).toContain(version);
+		fs.writeFileSync(dll, "not a binary");
+		expect(() => verify(dll, license, "win32")).toThrow(/PE/);
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
 });

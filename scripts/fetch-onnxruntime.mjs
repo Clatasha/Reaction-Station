@@ -21,8 +21,8 @@
 // SUPPLY CHAIN. This binary is signed and shipped to every user, so nothing floats:
 //   - Pinned to an immutable release tag, never `latest`.
 //   - SHA-256 verified before the archive is opened. The digests below are the ones
-//     GitHub publishes per asset (`digest` in the releases API), independently
-//     re-verified by downloading and hashing.
+//     GitHub publishes per asset (`digest` in the releases API), or a reviewed
+//     official NuGet package, independently verified by downloading and hashing.
 //   - Only the plain CPU assets. The `gpu_cuda*` variants are 200-320 MB and pull
 //     NVIDIA runtime dependencies we neither need nor may redistribute; the measured
 //     decision to use the CPU EP is in
@@ -65,6 +65,10 @@ const VERSION = "1.27.1";
  */
 const SOURCE_COMMIT = "df2ba1cf8108aa63627cf4cdf8f807880b938616";
 const BASE = `https://github.com/microsoft/onnxruntime/releases/download/v${VERSION}`;
+// The GitHub Windows release asset is no longer available. Microsoft's official
+// CPU NuGet package carries this exact version and SOURCE_COMMIT. Keep the same
+// API-27 runtime; select the architecture explicitly from the multi-platform ZIP.
+const WINDOWS_PACKAGE_URL = `https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${VERSION}/microsoft.ml.onnxruntime.${VERSION}.nupkg`;
 
 /**
  * Where a target's archive is fetched from. Upstream unless the entry overrides it.
@@ -103,14 +107,18 @@ const PINNED = {
 	"win32-x64": {
 		slug: "win-x64",
 		ext: "zip",
-		sha256: "2e00414a63fdef0914cd5a5ede6c707844878e0c08e1b6693842f0451b2df2a1",
+		sha256: "9359e46eba4482ded00e678c98f22b68f51bb411d7934f5516d64050edfa3383",
+		downloadUrl: WINDOWS_PACKAGE_URL,
+		memberPath: "runtimes/win-x64/native/onnxruntime.dll",
 		member: "onnxruntime.dll",
 		out: "onnxruntime.dll",
 	},
 	"win32-arm64": {
 		slug: "win-arm64",
 		ext: "zip",
-		sha256: "6e22c2061ba6400b42a59663d700c8694e4e8fe654cf452c4700c24237407ae1",
+		sha256: "9359e46eba4482ded00e678c98f22b68f51bb411d7934f5516d64050edfa3383",
+		downloadUrl: WINDOWS_PACKAGE_URL,
+		memberPath: "runtimes/win-arm64/native/onnxruntime.dll",
 		member: "onnxruntime.dll",
 		out: "onnxruntime.dll",
 	},
@@ -206,6 +214,16 @@ function find(dir, name) {
 	return null;
 }
 
+/** Multi-architecture packages must never use a basename search: ARM64 sorts
+ * before x64 and has the same onnxruntime.dll filename and version string. */
+export function libraryPathFor(dir, spec) {
+	if (spec.memberPath) {
+		const candidate = path.join(dir, ...spec.memberPath.split("/"));
+		return fs.existsSync(candidate) ? candidate : null;
+	}
+	return find(dir, spec.member);
+}
+
 /**
  * Refuses anything that is not the MIT ONNX Runtime we pinned.
  *
@@ -219,7 +237,7 @@ function find(dir, name) {
  *   3. it carries the pinned version string, which is what `GetVersionString()`
  *      returns and what `ort` compares against its `api-NN` floor.
  */
-function verify(libPath, licensePath, targetPlatform) {
+export function verify(libPath, licensePath, targetPlatform) {
 	const license = fs.readFileSync(licensePath, "utf8");
 	if (!/^MIT License/m.test(license)) {
 		throw new Error(
@@ -254,7 +272,9 @@ async function download(spec) {
 	const asset = assetName(spec);
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "openscreen-ort-"));
 	console.log(`Downloading ${asset}\n  from v${VERSION}`);
-	const res = await fetch(`${baseUrlFor(spec)}/${asset}`);
+	const url = spec.downloadUrl ?? `${baseUrlFor(spec)}/${asset}`;
+	console.log(`  URL: ${url}`);
+	const res = await fetch(url);
 	if (!res.ok) throw new Error(`Download failed: ${res.status} ${res.statusText}`);
 	const bytes = Buffer.from(await res.arrayBuffer());
 
@@ -370,7 +390,7 @@ async function main() {
 
 	const tmp = await download(spec);
 	try {
-		const lib = find(tmp, spec.member);
+		const lib = libraryPathFor(tmp, spec);
 		if (!lib) throw new Error(`${spec.member} not found inside ${assetName(spec)}`);
 		const license = find(tmp, "LICENSE");
 		if (!license) throw new Error(`LICENSE not found inside ${assetName(spec)}`);
