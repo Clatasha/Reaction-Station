@@ -473,7 +473,7 @@ try {
 			{ timeout: 60_000 },
 		)
 		.toBe(true);
-	await editor.getByRole("tab", { name: "Edit", exact: true }).click();
+	// Content tabs switch the editing workspace directly; there is no separate Edit tab.
 	await editor.getByRole("tab", { name: "Stickers", exact: true }).click();
 	await application.evaluate(({ dialog }, filePath) => {
 		const original = dialog.showOpenDialog;
