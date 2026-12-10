@@ -213,6 +213,31 @@ try {
 		})
 		.toBe(2);
 	const document = await getImportedDocument();
+	// The redesigned workspace retains the same six properties controls and their icons.
+	const properties = editor.getByRole("toolbar", { name: "Properties", exact: true });
+	await expect(properties).toBeVisible();
+	await expect(properties.getByRole("button")).toHaveCount(6);
+	const toolNames = ["Composition", "Camera layout", "Audio", "Cursor", "Transcript", "Edit clip"];
+	for (const name of toolNames) {
+		const button = properties.getByRole("button", { name, exact: true });
+		await expect(button).toBeVisible();
+		if ((await button.textContent()).trim())
+			throw new Error("Properties tools must stay icon-only");
+	}
+	const tabTops = await properties
+		.getByRole("button")
+		.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+	if (Math.max(...tabTops) - Math.min(...tabTops) > 2)
+		throw new Error("Properties icons must share one horizontal row");
+	for (const name of ["Audio", "Stickers", "Media"]) {
+		await editor.getByRole("tab", { name, exact: true }).click();
+		await expect(editor.getByRole("tab", { name, exact: true })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+	}
+	await editor.screenshot({ path: path.join(output, "approved-workspace.png") });
+
 	if (!document.assets.find((asset) => asset.kind === "video")?.sourceAudioMuted)
 		throw new Error("Embedded recording mix was not suppressed");
 	if (

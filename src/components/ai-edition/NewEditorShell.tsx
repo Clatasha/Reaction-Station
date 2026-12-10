@@ -71,7 +71,6 @@ import { resolveVisibleClips } from "@/native/sceneDescription";
 import { useNativePlaybackSync } from "@/native/useNativePlaybackSync";
 import { ExportDialog } from "./ExportDialog";
 import { insertionsEnabled } from "./insertionsEnabled";
-import { LibraryPanel } from "./LibraryPanel";
 import {
 	EditClipModal,
 	NewProjectModal,
@@ -85,12 +84,13 @@ import { importPendingRecording, maybeSaveFreshRecordingAutoZooms } from "./reco
 import { usePreparePreviewProxies } from "./usePreviewProxies";
 import { AddAudioLayerDialog } from "./v4/AddAudioLayerDialog";
 import v4 from "./v4/EditorShellV4.module.css";
-import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
+import { type EditorMode, EditorTopBar, type WorkspaceTab } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
 import { MediaStage } from "./v4/MediaStage";
 import { RecStage } from "./v4/RecStage";
 import type { TimelineMarkerEdit } from "./v4/TimelineMarkers";
 import { V4Timeline } from "./v4/V4Timeline";
+import { WorkspacePanel } from "./v4/WorkspacePanel";
 
 interface SeekTarget {
 	timeSec: number;
@@ -225,15 +225,18 @@ export function NewEditorShell() {
 	// v4 shell: three modes (Media / Edit / Rec), a collapsible agent (chat)
 	// column, and a floating facet inspector over the stage.
 	const [mode, setMode] = useState<EditorMode>("edit");
+	const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("media");
 	const [chatOpen, setChatOpen] = useState(true);
 	const pendingChatPrompt = useChatPromptBus((s) => s.pending);
 	useEffect(() => {
-		if (pendingChatPrompt && !chatOpen) {
+		if (pendingChatPrompt) {
+			setMode("edit");
+			setWorkspaceTab("media");
 			setChatOpen(true);
 		}
-	}, [pendingChatPrompt, chatOpen]);
+	}, [pendingChatPrompt]);
 	const [chatWidthPx, setChatWidthPx] = useState(
-		() => Number(localStorage.getItem("os-editor-chat-width")) || 392,
+		() => Number(localStorage.getItem("os-editor-chat-width")) || 320,
 	);
 	const [timelineBaseHeightPx, setTimelineBaseHeightPx] = useState(() => {
 		const raw = localStorage.getItem("os-editor-timeline-height");
@@ -969,6 +972,7 @@ export function NewEditorShell() {
 			try {
 				await createProject(title);
 				setMode(startingPoint === "screen-recording" ? "rec" : "media");
+				setWorkspaceTab("media");
 			} catch (err) {
 				toast.error("Could not create project", {
 					description: err instanceof Error ? err.message : String(err),
@@ -1659,7 +1663,10 @@ export function NewEditorShell() {
 	);
 	const showTimeline = mode !== "rec";
 	const timelineRow = mode === "media" ? "188px" : `${timelineHeightPx}px`;
-	const bodyColumns = mode === "edit" && chatOpen ? `${chatWidthPx}px 1fr` : "1fr";
+	const bodyColumns =
+		mode === "edit" && chatOpen
+			? `minmax(240px, min(${chatWidthPx}px, 34vw)) minmax(0, 1fr)`
+			: "1fr";
 
 	// Drag the chat/stage divider (col-resize) or the timeline's top edge
 	// (row-resize) to resize. Pointer-driven like V4Timeline's pill/nav/clip
@@ -1674,7 +1681,10 @@ export function NewEditorShell() {
 			const startWidth = chatWidthPx;
 			let latest = startWidth;
 			const move = (ev: PointerEvent) => {
-				latest = Math.min(560, Math.max(280, startWidth + (ev.clientX - startX)));
+				latest = Math.min(
+					Math.max(240, Math.min(560, window.innerWidth * 0.34)),
+					Math.max(240, startWidth + (ev.clientX - startX)),
+				);
 				setChatWidthPx(latest);
 			};
 			const up = () => {
@@ -1744,13 +1754,20 @@ export function NewEditorShell() {
 			className={v4.app}
 			style={
 				{
-					gridTemplateRows: `58px 1fr ${showTimeline ? timelineRow : "0px"}`,
+					gridTemplateRows: `96px 1fr ${showTimeline ? timelineRow : "0px"}`,
 					"--timeline-height": timelineRow,
+					"--workspace-library-width": `min(${chatWidthPx}px, 34vw)`,
 				} as React.CSSProperties
 			}
 		>
 			<NativePlaybackSync visibleClips={visibleClips} clips={clips} />
 			<EditorTopBar
+				workspaceTab={workspaceTab}
+				onWorkspaceTabChange={(tab) => {
+					setWorkspaceTab(tab);
+					setMode("edit");
+					setChatOpen(true);
+				}}
 				mode={mode}
 				onModeChange={setMode}
 				projectTitle={project?.title ?? null}
@@ -1781,14 +1798,22 @@ export function NewEditorShell() {
 				{mode === "edit" && chatOpen ? (
 					<>
 						<aside className={v4.agent} aria-label={te("library.title")}>
-							<LibraryPanel
+							<WorkspacePanel
+								tab={workspaceTab}
+								onAddText={() => {
+									void tl.addAnnotation();
+								}}
+								onManageMedia={() => {
+									setWorkspaceTab("media");
+									setMode("media");
+								}}
 								onAdd={(id) => handleDropAsset(id, "overlay")}
 								editDocument={tl.editWorkspace}
 							/>
 						</aside>
 						<div
 							className={v4.chatResizeHandle}
-							style={{ left: chatWidthPx }}
+							style={{ left: `min(${chatWidthPx}px, 34vw)` }}
 							role="separator"
 							aria-orientation="vertical"
 							aria-label={te("shell.resizeChatPanel")}
@@ -1804,24 +1829,9 @@ export function NewEditorShell() {
 								style={{
 									position: "absolute",
 									inset: 0,
-									// Right padding reserves just enough room for the floating
-									// inspector (facet rail ~74px, or the full panel ~320px when
-									// open) so the video resizes into the remaining space instead
-									// of sitting underneath it. Nothing floats over the other
-									// edges — playback transport lives in the timeline header
-									// (TransportBar, rendered from V4Timeline) instead of
-									// overlaying the preview — so top/bottom/left only need a
-									// thin margin off the stage's rounded corners, not a large
-									// fixed chunk that dwarfs the card on smaller windows.
-									//
-									// Native compositor: the D3D overlay is an opaque, always-on-top
-									// design lets the translucent panel float over the video, but the
-									// preview is now a plain in-DOM <canvas> (no OS window/airspace
-									// issue) — still reserve the inspector's real footprint (right:20 +
-									// rail:50 + gap:10 + panel ≈ 80 + panel, +a small gap) so it doesn't
-									// draw its own translucent panel flush against the canvas edge. The
-									// panel's width is `--inspector-w` (see .stage), so the room follows it.
-									padding: `16px ${inspectorOpen ? "calc(var(--inspector-w, 300px) + 100px)" : "74px"} 16px 16px`,
+									// The dock and preview use the same width; selected-item panes reserve
+									// their space even when the general properties panel was collapsed.
+									padding: `${inspectorOpen || tl.selection || tl.selectedAudioTrackId ? "20px" : "64px"} ${inspectorOpen || tl.selection || tl.selectedAudioTrackId ? "calc(var(--inspector-w, 320px) + 20px)" : "20px"} 20px 20px`,
 									boxSizing: "border-box",
 								}}
 							>
@@ -1891,7 +1901,7 @@ export function NewEditorShell() {
 							/>
 						</>
 					) : mode === "media" ? (
-						<MediaStage onAddToTimeline={handleDropAsset} />
+						<MediaStage onAddToTimeline={handleDropAsset} onClose={() => setMode("edit")} />
 					) : (
 						<RecStage
 							onStartRecording={() => void handleNewRecording()}

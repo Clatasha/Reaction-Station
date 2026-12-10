@@ -190,3 +190,16 @@ it("imports stickers through native paths without depending on browser File meta
 			?.libraryCategory,
 	).toBe("sticker");
 });
+
+it("follows the workspace Audio and Stickers tabs while keeping media placement available", () => {
+	const view = render(<LibraryPanel section="audio" onAdd={add} editDocument={edit} />);
+	expect(screen.getByRole("button", { name: "Music.wav" })).toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: "Reaction.mp4" })).toBeNull();
+	fireEvent.doubleClick(screen.getByRole("button", { name: "Music.wav" }));
+	expect(add).toHaveBeenCalledWith("music");
+	view.rerender(<LibraryPanel section="sticker" onAdd={add} editDocument={edit} />);
+	expect(screen.getByRole("button", { name: "Smile.png" })).toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: "Music.wav" })).toBeNull();
+	view.rerender(<LibraryPanel section="media" onAdd={add} editDocument={edit} />);
+	expect(screen.getByRole("button", { name: "Reaction.mp4" })).toBeInTheDocument();
+});

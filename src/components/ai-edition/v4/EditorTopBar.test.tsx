@@ -37,14 +37,16 @@ vi.mock("@/hooks/useTheme", () => ({
 }));
 
 import styles from "./EditorShellV4.module.css";
-import { EditorTopBar } from "./EditorTopBar";
+import { EditorTopBar, type WorkspaceTab } from "./EditorTopBar";
 
 const noop = () => {};
 
 function renderTopBar(
 	projectTitle: string | null,
 	history: { canUndo?: boolean; canRedo?: boolean } = {},
+	workspaceTab?: WorkspaceTab,
 ) {
+	const onWorkspaceTabChange = vi.fn();
 	const onRename = vi.fn();
 	const onShowAbout = vi.fn();
 	const onCheckForUpdates = vi.fn();
@@ -58,6 +60,8 @@ function renderTopBar(
 	render(
 		<TooltipProvider>
 			<EditorTopBar
+				workspaceTab={workspaceTab}
+				onWorkspaceTabChange={onWorkspaceTabChange}
 				mode="edit"
 				onModeChange={noop}
 				projectTitle={projectTitle}
@@ -84,6 +88,7 @@ function renderTopBar(
 		</TooltipProvider>,
 	);
 	return {
+		onWorkspaceTabChange,
 		onRename,
 		onShowAbout,
 		onCheckForUpdates,
@@ -531,5 +536,19 @@ describe("top bar drag region while a menu is open (issue #1009)", () => {
 		fireEvent.mouseDown(bar);
 		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 		expect(bar.matches(condition)).toBe(false);
+	});
+});
+
+describe("workspace content navigation", () => {
+	it("routes the visible content tabs and supports keyboard navigation", () => {
+		const actions = renderTopBar("Reaction", {}, "media");
+		const media = screen.getByRole("tab", { name: "workspace.media" });
+		expect(media).toHaveAttribute("aria-selected", "true");
+		fireEvent.click(screen.getByRole("tab", { name: "workspace.stickers" }));
+		expect(actions.onWorkspaceTabChange).toHaveBeenCalledWith("sticker");
+		fireEvent.keyDown(media, { key: "ArrowRight" });
+		expect(actions.onWorkspaceTabChange).toHaveBeenLastCalledWith("audio");
+		expect(screen.getByRole("tab", { name: "workspace.audio" })).toHaveFocus();
+		expect(screen.getByRole("combobox", { name: "preview.quality" })).toBeVisible();
 	});
 });

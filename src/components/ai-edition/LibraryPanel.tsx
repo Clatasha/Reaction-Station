@@ -1,5 +1,5 @@
 import { Import, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useScopedT } from "@/contexts/I18nContext";
@@ -16,9 +16,13 @@ import { MediaThumbnail } from "./MediaThumbnail";
 const EMPTY_ASSETS: AxcutAsset[] = [];
 
 export function LibraryPanel({
+	section,
+	headerAction,
 	onAdd,
 	editDocument,
 }: {
+	section?: "media" | "audio" | "sticker";
+	headerAction?: ReactNode;
 	onAdd: (assetId: string) => Promise<void>;
 	editDocument: (edit: (doc: AxcutDocument) => AxcutDocument) => Promise<void>;
 }) {
@@ -30,8 +34,11 @@ export function LibraryPanel({
 		if (prompt) setChatExpanded(true);
 	}, [prompt]);
 	const [query, setQuery] = useState("");
-	const [tab, setTab] = useState<"media" | "sticker">("media");
-	const [filter, setFilter] = useState("all");
+	const [localTab, setTab] = useState<"media" | "sticker">("media");
+	const [localFilter, setFilter] = useState("all");
+	const tab = section ? (section === "sticker" ? "sticker" : "media") : localTab;
+	const filter = section === "audio" ? "audio" : section === "sticker" ? "all" : localFilter;
+
 	const [missing, setMissing] = useState<Set<string>>(new Set());
 	const [busy, setBusy] = useState(false);
 	const [context, setContext] = useState<{ asset: AxcutAsset; x: number; y: number } | null>(null);
@@ -193,7 +200,18 @@ export function LibraryPanel({
 				</PopoverContent>
 			</Popover>
 			<div className={styles.header}>
-				<h2>{t("library.title")}</h2>
+				<h2>
+					{t(
+						section === "sticker"
+							? "library.stickers"
+							: section === "audio"
+								? "library.audio"
+								: section
+									? "library.media"
+									: "library.title",
+					)}
+				</h2>
+				{headerAction}
 				<button
 					type="button"
 					disabled={busy}
@@ -220,14 +238,16 @@ export function LibraryPanel({
 					)
 				}
 			/>
-			<div className={styles.tabs} role="tablist">
-				<button role="tab" aria-selected={tab === "media"} onClick={() => setTab("media")}>
-					{t("library.media")}
-				</button>
-				<button role="tab" aria-selected={tab === "sticker"} onClick={() => setTab("sticker")}>
-					{t("library.stickers")}
-				</button>
-			</div>
+			{!section && (
+				<div className={styles.tabs} role="tablist">
+					<button role="tab" aria-selected={tab === "media"} onClick={() => setTab("media")}>
+						{t("library.media")}
+					</button>
+					<button role="tab" aria-selected={tab === "sticker"} onClick={() => setTab("sticker")}>
+						{t("library.stickers")}
+					</button>
+				</div>
+			)}
 			<label className={styles.header}>
 				<Search size={14} />
 				<input
@@ -237,13 +257,15 @@ export function LibraryPanel({
 					onChange={(event) => setQuery(event.target.value)}
 				/>
 			</label>
-			<div className={styles.filters}>
-				{["all", "video", "image", "audio"].map((kind) => (
-					<button key={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
-						{t(`library.${kind}`)}
-					</button>
-				))}
-			</div>
+			{(!section || section === "media") && (
+				<div className={styles.filters}>
+					{["all", "video", "image", "audio"].map((kind) => (
+						<button key={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>
+							{t(`library.${kind}`)}
+						</button>
+					))}
+				</div>
+			)}
 			<div className={styles.grid} data-testid="media-bin">
 				{rows.map((asset) => (
 					<div key={asset.id} className={styles.card}>
@@ -290,14 +312,21 @@ export function LibraryPanel({
 					</p>
 				) : null}
 			</div>
-			<details
-				className={styles.chat}
-				open={chatExpanded}
-				onToggle={(event) => setChatExpanded(event.currentTarget.open)}
-			>
-				<summary>{t("library.aiChat")}</summary>
-				<div className={styles.chatBody}>{chatExpanded ? <ChatStripPanel /> : null}</div>
-			</details>
+			<section className={`${styles.chat}${chatExpanded ? ` ${styles.chatExpanded}` : ""}`}>
+				<button
+					type="button"
+					className={styles.chatToggle}
+					aria-expanded={chatExpanded}
+					onClick={() => setChatExpanded((expanded) => !expanded)}
+				>
+					{t("library.aiChat")}
+				</button>
+				{chatExpanded && (
+					<div className={styles.chatBody}>
+						<ChatStripPanel />
+					</div>
+				)}
+			</section>
 		</section>
 	);
 }

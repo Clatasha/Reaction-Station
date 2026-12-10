@@ -100,6 +100,19 @@ describe("FloatingInspector", () => {
 		expect(svg?.classList.contains("lucide-camera")).toBe(true);
 	});
 
+	it("keeps all six existing properties controls icon-only in one toolbar", () => {
+		const onFacetChange = vi.fn();
+		render(<FloatingInspector {...defaultProps} facet="effects" onFacetChange={onFacetChange} />);
+		const toolbar = screen.getByRole("toolbar", { name: "editor.workspace.properties" });
+		const buttons = within(toolbar).getAllByRole("button");
+		expect(buttons).toHaveLength(6);
+		for (const button of buttons) expect(button.textContent).toBe("");
+		fireEvent.click(within(toolbar).getByRole("button", { name: "settings.layout.title" }));
+		expect(onFacetChange).toHaveBeenCalledWith("layout");
+		fireEvent.keyDown(buttons[0], { key: "End" });
+		expect(buttons[4]).toHaveFocus(); // Edit clip is unavailable with no timeline clip.
+	});
+
 	// The rail is icon-only. The name is the pane's title (which is also its heading), and the tip
 	// says what the pane holds: a second key, because the title cannot carry the list.
 	describe("rail tooltips", () => {
@@ -149,7 +162,7 @@ describe("FloatingInspector", () => {
 			for (const [name, tip] of names) {
 				const opened = await tooltipOf(name);
 				expect(opened.text).toBe(tip);
-				expect(opened.side).toBe("left");
+				expect(opened.side).toBe("bottom");
 				expect(opened.hasChip).toBe(false);
 			}
 		});
@@ -540,11 +553,11 @@ describe("FloatingInspector", () => {
 		});
 
 		// A system-cursor take has the cursor baked into its pixels and no cursor file.
-		it("is left out for a take with no cursor data", async () => {
+		it("stays visible but unavailable for a take with no cursor data", async () => {
 			const read = openProject(0);
 			render(<FloatingInspector {...defaultProps} />);
 			await readAll(read);
-			expect(cursorFacet()).toBeNull();
+			expect(cursorFacet()).toHaveAttribute("aria-disabled", "true");
 			expect(screen.getByRole("button", { name: "settings.layout.title" })).toBeVisible();
 		});
 
@@ -570,15 +583,15 @@ describe("FloatingInspector", () => {
 			expect(await screen.findByRole("button", { name: "settings.cursor.title" })).toBeVisible();
 			const slow = pendingRead();
 			act(() => void openProject(slow.gate));
-			await waitFor(() => expect(cursorFacet()).toBeNull());
+			await waitFor(() => expect(cursorFacet()).toHaveAttribute("aria-disabled", "true"));
 			await slow.release();
 			expect(await screen.findByRole("button", { name: "settings.cursor.title" })).toBeVisible();
 		});
 
-		it("is left out with nothing on the timeline", async () => {
+		it("stays visible but unavailable with nothing on the timeline", async () => {
 			render(<FloatingInspector {...defaultProps} />);
 			await act(() => Promise.resolve());
-			expect(cursorFacet()).toBeNull();
+			expect(cursorFacet()).toHaveAttribute("aria-disabled", "true");
 		});
 
 		it("falls back to the first facet when the chosen one is left out", async () => {

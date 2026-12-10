@@ -1,8 +1,11 @@
 import {
+	AudioLines,
+	Captions,
 	ChevronDown,
 	Download,
 	FolderOpen,
 	FolderPlus,
+	ImagePlus,
 	Info,
 	Keyboard,
 	Languages,
@@ -11,13 +14,16 @@ import {
 	Redo2,
 	RefreshCw,
 	Save,
+	SlidersHorizontal,
 	Sparkles,
 	Star,
 	Sun,
+	Type,
 	Undo2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import logoMark from "@/assets/openscreen-mark.png";
+import { RecordGlyph } from "@/components/launch/HudIcons";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
@@ -29,6 +35,8 @@ import { PreviewQualitySelect } from "../PreviewQualitySelect";
 import { StylePresetsMenu } from "../StylePresetsMenu";
 import styles from "./EditorShellV4.module.css";
 import { WorkspaceMenu } from "./WorkspaceMenu";
+
+export type WorkspaceTab = "media" | "audio" | "text" | "captions" | "sticker" | "effects";
 
 export type EditorMode = "media" | "edit" | "rec";
 
@@ -48,6 +56,8 @@ export interface TopBarActions {
 }
 
 interface EditorTopBarProps {
+	workspaceTab?: WorkspaceTab;
+	onWorkspaceTabChange?: (tab: WorkspaceTab) => void;
 	mode: EditorMode;
 	onModeChange: (mode: EditorMode) => void;
 	projectTitle: string | null;
@@ -66,6 +76,8 @@ const MODES: Array<{ id: EditorMode; labelKey: string }> = [
 ];
 
 export function EditorTopBar({
+	workspaceTab,
+	onWorkspaceTabChange,
 	mode,
 	onModeChange,
 	projectTitle,
@@ -87,111 +99,174 @@ export function EditorTopBar({
 	const showChatToggle = mode === "edit";
 	return (
 		<header className={styles.topbar}>
-			{/* Fixed-width slot: the toggle is Edit-only, and .topbarLead holds its
+			<div className={styles.topbarMain}>
+				{/* Fixed-width slot: the toggle is Edit-only, and .topbarLead holds its
 			    space in the other modes so nothing to the right moves. */}
-			<span className={styles.topbarLead}>
-				{showChatToggle ? (
-					<>
-						<Tooltip content={t("topbar.toggleChatPanel")}>
-							<button
-								type="button"
-								className={`${styles.iconBtn}${chatOpen ? ` ${styles.on}` : ""}`}
-								aria-label={t("topbar.toggleChatPanel")}
-								aria-pressed={chatOpen}
-								onClick={actions.toggleChat}
-							>
-								<PanelLeft size={17} />
-							</button>
-						</Tooltip>
-						<span className={styles.sep} aria-hidden />
-					</>
-				) : null}
-			</span>
-			<AppMenu actions={actions} />
-			<WorkspaceMenu />
-			<span className={styles.sep} aria-hidden />
-			<span className={styles.projectSlot}>
-				<ProjectNameField title={projectTitle} onRename={actions.renameProject} />
-				{/* The saved state, as one dot right after the name it is about. Mounted with no
+				<span className={styles.topbarLead}>
+					{showChatToggle ? (
+						<>
+							<Tooltip content={t("topbar.toggleChatPanel")}>
+								<button
+									type="button"
+									className={`${styles.iconBtn}${chatOpen ? ` ${styles.on}` : ""}`}
+									aria-label={t("topbar.toggleChatPanel")}
+									aria-pressed={chatOpen}
+									onClick={actions.toggleChat}
+								>
+									<PanelLeft size={17} />
+								</button>
+							</Tooltip>
+							<span className={styles.sep} aria-hidden />
+						</>
+					) : null}
+				</span>
+				<AppMenu actions={actions} />
+				<WorkspaceMenu />
+				<span className={styles.sep} aria-hidden />
+				<span className={styles.projectSlot}>
+					<ProjectNameField title={projectTitle} onRename={actions.renameProject} />
+					{/* The saved state, as one dot right after the name it is about. Mounted with no
 				    project too, hidden, so loading one moves nothing. Save itself is in the
 				    Reaction Station menu, and on Ctrl+S. */}
-				<span
-					className={styles.saveDot}
-					data-dirty={dirty}
-					data-hidden={!projectTitle}
-					title={savedLabel}
-				>
-					<span className="sr-only">{savedLabel}</span>
+					<span
+						className={styles.saveDot}
+						data-dirty={dirty}
+						data-hidden={!projectTitle}
+						title={savedLabel}
+					>
+						<span className="sr-only">{savedLabel}</span>
+					</span>
 				</span>
-			</span>
 
-			<div className={styles.modeControls}>
-				<div className={styles.modeSwitch} role="tablist" aria-label={t("topbar.editorMode")}>
-					{MODES.map((m) => (
-						<button
-							key={m.id}
-							type="button"
-							role="tab"
-							aria-selected={mode === m.id}
-							// Feeds the hidden bold copy that reserves the selected width — see
-							// .modeSwitch button::before.
-							data-label={t(m.labelKey)}
-							onClick={() => onModeChange(m.id)}
-						>
-							<span className={styles.modeLabel}>{t(m.labelKey)}</span>
-						</button>
-					))}
-				</div>
-
-				<PreviewQualitySelect />
-			</div>
-
-			{/* A preset is the whole look the right panel's panes edit — Composition, camera,
+				{/* A preset is the whole look the right panel's panes edit — Composition, camera,
 			    cursor — so its entry sits in the bar, reachable from every pane and mode,
 			    rather than in any one pane's header. */}
-			{/* Always mounted, disabled when there is nothing to step to: the bar keeps its width
+				{/* Always mounted, disabled when there is nothing to step to: the bar keeps its width
 			    and the pair reads as the history it is. Same handlers as Ctrl+Z / Ctrl+Shift+Z. */}
-			{/* `aria-disabled`, not `disabled`: a natively disabled button takes no pointer events,
+				{/* `aria-disabled`, not `disabled`: a natively disabled button takes no pointer events,
 			    so the tooltip could never open on it. The click does nothing while it is set. */}
-			<Tooltip
-				content={tShortcuts("fixedActions.undo")}
-				shortcut={formatBinding(shortcuts.undo, isMac)}
-			>
+				<Tooltip
+					content={tShortcuts("fixedActions.undo")}
+					shortcut={formatBinding(shortcuts.undo, isMac)}
+				>
+					<button
+						type="button"
+						className={styles.iconBtn}
+						aria-label={tShortcuts("fixedActions.undo")}
+						aria-disabled={!canUndo || undefined}
+						onClick={canUndo ? actions.undo : undefined}
+					>
+						<Undo2 size={16} />
+					</button>
+				</Tooltip>
+				<Tooltip
+					content={tShortcuts("fixedActions.redo")}
+					shortcut={formatBinding(shortcuts.redo, isMac)}
+				>
+					<button
+						type="button"
+						className={styles.iconBtn}
+						aria-label={tShortcuts("fixedActions.redo")}
+						aria-disabled={!canRedo || undefined}
+						onClick={canRedo ? actions.redo : undefined}
+					>
+						<Redo2 size={16} />
+					</button>
+				</Tooltip>
+				<StylePresetsMenu />
 				<button
 					type="button"
-					className={styles.iconBtn}
-					aria-label={tShortcuts("fixedActions.undo")}
-					aria-disabled={!canUndo || undefined}
-					onClick={canUndo ? actions.undo : undefined}
+					className={styles.exportBtn}
+					aria-label={t("topbar.export")}
+					onClick={actions.export}
+					disabled={!canExport}
 				>
-					<Undo2 size={16} />
+					<Download size={15} />
+					<span className={styles.exportLabel}>{t("topbar.export")}</span>
 				</button>
-			</Tooltip>
-			<Tooltip
-				content={tShortcuts("fixedActions.redo")}
-				shortcut={formatBinding(shortcuts.redo, isMac)}
-			>
-				<button
-					type="button"
-					className={styles.iconBtn}
-					aria-label={tShortcuts("fixedActions.redo")}
-					aria-disabled={!canRedo || undefined}
-					onClick={canRedo ? actions.redo : undefined}
-				>
-					<Redo2 size={16} />
-				</button>
-			</Tooltip>
-			<StylePresetsMenu />
-			<button
-				type="button"
-				className={styles.exportBtn}
-				aria-label={t("topbar.export")}
-				onClick={actions.export}
-				disabled={!canExport}
-			>
-				<Download size={15} />
-				<span className={styles.exportLabel}>{t("topbar.export")}</span>
-			</button>
+			</div>
+			{workspaceTab && onWorkspaceTabChange ? (
+				<nav className={styles.workspaceNav} aria-label={t("workspace.tools")}>
+					<div
+						className={styles.workspaceTabs}
+						role="tablist"
+						aria-label={t("workspace.tools")}
+						onKeyDown={(event) => {
+							if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+							const buttons = Array.from(
+								event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+							);
+							const index = buttons.indexOf(event.target as HTMLButtonElement);
+							if (index < 0) return;
+							event.preventDefault();
+							const next =
+								event.key === "Home"
+									? 0
+									: event.key === "End"
+										? buttons.length - 1
+										: (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) %
+											buttons.length;
+							buttons[next].focus();
+							buttons[next].click();
+						}}
+					>
+						{(
+							[
+								{ id: "media", label: t("workspace.media"), icon: FolderOpen },
+								{ id: "audio", label: t("workspace.audio"), icon: AudioLines },
+								{ id: "text", label: t("workspace.text"), icon: Type },
+								{ id: "captions", label: t("workspace.captions"), icon: Captions },
+								{ id: "sticker", label: t("workspace.stickers"), icon: ImagePlus },
+								{ id: "effects", label: t("workspace.effects"), icon: SlidersHorizontal },
+							] as const
+						).map(({ id, label, icon: Icon }) => (
+							<button
+								key={id}
+								type="button"
+								role="tab"
+								aria-selected={mode !== "rec" && workspaceTab === id}
+								tabIndex={mode !== "rec" && workspaceTab === id ? 0 : -1}
+								onClick={() => onWorkspaceTabChange(id)}
+							>
+								<Icon size={17} />
+								<span>{label}</span>
+							</button>
+						))}
+						<button
+							type="button"
+							role="tab"
+							aria-selected={mode === "rec"}
+							tabIndex={mode === "rec" ? 0 : -1}
+							onClick={() => onModeChange("rec")}
+						>
+							<RecordGlyph recording={false} className={styles.recordGlyph} />
+							{t("topbar.modes.rec")}
+						</button>
+					</div>
+					<PreviewQualitySelect />
+				</nav>
+			) : (
+				<div className={styles.modeControls}>
+					<div className={styles.modeSwitch} role="tablist" aria-label={t("topbar.editorMode")}>
+						{MODES.map((m) => (
+							<button
+								key={m.id}
+								type="button"
+								role="tab"
+								aria-selected={mode === m.id}
+								// Feeds the hidden bold copy that reserves the selected width — see
+								// .modeSwitch button::before.
+								data-label={t(m.labelKey)}
+								onClick={() => onModeChange(m.id)}
+							>
+								<span className={styles.modeLabel}>{t(m.labelKey)}</span>
+							</button>
+						))}
+					</div>
+
+					<PreviewQualitySelect />
+				</div>
+			)}
 		</header>
 	);
 }

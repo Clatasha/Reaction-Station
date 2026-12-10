@@ -1009,3 +1009,20 @@ rounded source corners. Check crop, zoom, animation and mirrored cursor placemen
 | Build / branch | Platform | Result | Scope / skipped checks |
 | --- | --- | --- | --- |
 | 0.9.7 / fix/upstream-stability-polish, WAV timing and stable asset identity | Linux source checks; Windows CI run 48598992487 inspected | Partial | The Windows installer compiled and package inspection passed, but the packaged UI check found zero recording tracks after both sidecars appeared in the bin. The available log does not establish whether duration probing or path matching caused the attachment failure. Added header-based timing for finalized PCM/float WAV and RF64 files, stable video asset-ID attachment, early renderer-warning capture and saved-asset diagnostics. Targeted regression checks: 138 passed across 7 files. Both TypeScript checks and lint passed. The narrow targeted run plus Windows CI replaces a repeated full suite for this follow-up. Real Windows/macOS capture, playback and export checks are skipped because native desktop-control APIs and those runtimes are unavailable here; the new packaged smoke run remains pending. |
+
+
+## Reaction Station Noni-inspired workspace, 2026-12-10
+
+| Build / branch | Platform | Result | Scope / skipped checks |
+| --- | --- | --- | --- |
+| 0.9.7 / fix/upstream-stability-polish, approved workspace redesign | Linux browser-shim and source checks | Partial; packaged desktop pending | 10 browser checks passed: empty startup, media management, properties help, timeline zoom, store/scrub playhead updates, zoom keyboard activation, clip picker dismissal, chat text selection, and workspace layout at 1024px/1672px. Two final responsive navigation checks also verify a single horizontal row of six icon-only tools and switching away from expanded AI chat. Focused UI/theme regressions: 93 passed. App/test TypeScript, Biome and locale checks passed. Full unit suite was run; the previously reproduced reverse-window media test remains failing. Existing screen/camera recording, native decoded playback, audible sync, GPU preview, export and OS controls have not been manually checked here: native desktop-control APIs and Windows/macOS runtimes are unavailable. Windows packaged smoke now checks the six horizontal properties controls, content tabs and unchanged centered transport. No release promotion is authorized by this partial run. |
+
+Design contract: use the existing Composition, Camera layout, Audio, Cursor,
+Transcript and Edit clip icons in the properties strip, with hover tooltips;
+keep the timeline toolbar icon-only. Reuse the existing recording glyph. The
+Media/Audio/Stickers browser keeps three-column thumbnails and the same asset,
+context-menu and drag payload behavior. Text, Captions and Effects route to
+existing editing actions/settings. New installations start dark; explicit light
+preferences remain supported. Timeline height and source-audio ordering retain
+their existing behavior. The separately generated racing/reaction logo is a
+proposal, not installed in this change.

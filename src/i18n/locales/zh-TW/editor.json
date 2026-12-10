@@ -468,7 +468,19 @@
 		"fitTimeline": "Fit timeline to window",
 		"shortcuts": "Keyboard shortcuts",
 		"reset": "Reset workspace",
-		"snapHint": "Hold Shift while dragging to temporarily bypass snapping."
+		"snapHint": "Hold Shift while dragging to temporarily bypass snapping.",
+		"tools": "Editing tools",
+		"media": "Media",
+		"audio": "Audio",
+		"text": "Text",
+		"captions": "Captions",
+		"stickers": "Stickers",
+		"effects": "Effects",
+		"properties": "Properties",
+		"addText": "Add text",
+		"textHint": "Add text at the playhead, then select it on the timeline to edit its content, style and animation.",
+		"manageMedia": "Manage media and transcription",
+		"cursorUnavailable": "Cursor settings are available for recordings with editable cursor data."
 	},
 	"library": {
 		"title": "Library",

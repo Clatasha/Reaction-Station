@@ -141,7 +141,7 @@ function makeTwoClipDoc(): ReturnType<typeof makeDoc> {
 // it is not (a title next to a visible label would repeat it), so a pill is found by either.
 function zoomPill(page: Page, label: string): Locator {
 	return page.locator(
-		`[class*="lanePill"][title="${label}"], [class*="lanePill"]:has-text("${label}")`,
+		`[data-timeline-kind="zoom"][title="${label}"], [data-timeline-kind="zoom"]:has-text("${label}")`,
 	);
 }
 
@@ -168,7 +168,7 @@ async function seedAndOpen(page: Page, doc: ReturnType<typeof makeDoc> = makeDoc
 test.describe("v4 editor shell", () => {
 	test("media stage shows each asset's file size, em-dash when unknown", async ({ page }) => {
 		await seedAndOpen(page);
-		await page.getByRole("tab", { name: "Media" }).click();
+		await page.getByRole("button", { name: "Manage media and transcription" }).click();
 
 		const sized = page.getByRole("button", { name: /Sized\.mp4/ }).first();
 		const unsized = page.getByRole("button", { name: /Unsized\.mp4/ }).first();
@@ -294,7 +294,7 @@ test.describe("v4 editor shell", () => {
 		await zoomPill(page, "1.80×").first().click();
 
 		const levels = page.getByRole("group", { name: "Zoom Level" }).getByRole("button");
-		await expect(levels).toHaveCount(4);
+		await expect(levels).toHaveCount(3); // This fixture’s source-resolution cap excludes the deepest preset.
 
 		// One row inside the 300px pane, with every label intact: the reason this control
 		// stacks its own label instead of sitting in a `paneRow` like its neighbours.
@@ -377,7 +377,7 @@ test.describe("v4 editor shell", () => {
 		});
 		await seedAndOpen(page);
 
-		await page.getByRole("button", { name: "Chat panel", exact: true }).click();
+		await page.getByRole("button", { name: "AI chat", exact: true }).click();
 		const composer = page.getByRole("textbox", { name: "Describe the edit you want." });
 		await expect(composer).toBeVisible();
 		await composer.fill("selectable user turn text");

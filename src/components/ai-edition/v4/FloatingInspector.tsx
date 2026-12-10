@@ -98,10 +98,8 @@ const FACETS: Array<{ id: Facet; labelKey: string; icon: typeof SlidersHorizonta
 	{ id: "transcript", labelKey: "facets.transcript", icon: FileText },
 ];
 
-// The rail is a column against the right edge, so its tooltips open to the left: above or below
-// they would cover the next button. The rail's own padding and border (6px + 1px) come on top of
-// the usual gap, so the gap is measured from the rail's edge, not from the button's.
-const RAIL_TOOLTIP = { side: "left", sideOffset: TOOLTIP_GAP_PX + 7 } as const;
+// Properties are icon-only horizontal tabs. Tooltips open below the strip.
+const RAIL_TOOLTIP = { side: "bottom", sideOffset: TOOLTIP_GAP_PX } as const;
 
 type TranscriptProps = ComponentProps<typeof TranscriptPane>;
 
@@ -136,11 +134,9 @@ export function FloatingInspector({
 }: FloatingInspectorProps) {
 	const ts = useScopedT("settings");
 	const te = useScopedT("editor");
-	// A take with no cursor data (recorded with the system cursor, or imported) has nothing for
-	// the cursor settings to act on, so that facet is not offered: never shown while the answer is
-	// unknown, and a choice of it that lost its footing falls back to the first facet.
+	// Keep all six tools discoverable; recordings without editable cursor data disable that tab.
 	const hasCursor = useHasRecordedCursor() === true;
-	const facets = hasCursor ? FACETS : FACETS.filter(({ id }) => id !== "cursor");
+	const facets = FACETS;
 	// Literal keys, one call each, so `npm run i18n:check` resolves them (a key held in FACETS
 	// would not be checked).
 	const railTips: Record<Facet, string> = {
@@ -150,7 +146,7 @@ export function FloatingInspector({
 		cursor: ts("facets.tips.cursor"),
 		transcript: ts("facets.tips.transcript"),
 	};
-	const facet = facets.some(({ id }) => id === chosenFacet) ? chosenFacet : facets[0].id;
+	const facet = chosenFacet === "cursor" && !hasCursor ? "effects" : chosenFacet;
 	const [clipPickerOpen, setClipPickerOpen] = useState(false);
 	const selection = tl.selection;
 	// An imported audio track is selected (issue #350) — like a region selection it
@@ -158,7 +154,7 @@ export function FloatingInspector({
 	const audioTrackSelected = Boolean(tl.selectedAudioTrackId);
 	const effectiveOpen = open || selection !== null || audioTrackSelected;
 	return (
-		<div className={styles.inspectorWrap}>
+		<div className={styles.inspectorWrap} data-open={effectiveOpen}>
 			{effectiveOpen ? (
 				<div className={styles.inspector}>
 					{selection ? (
@@ -176,16 +172,47 @@ export function FloatingInspector({
 					)}
 				</div>
 			) : null}
-			<div className={styles.facetRail}>
+			<div
+				className={styles.facetRail}
+				role="toolbar"
+				aria-label={te("workspace.properties")}
+				onKeyDown={(event) => {
+					if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+					const buttons = Array.from(
+						event.currentTarget.querySelectorAll<HTMLButtonElement>(
+							'button:not([aria-disabled="true"])',
+						),
+					);
+					const index = buttons.indexOf(event.target as HTMLButtonElement);
+					if (index < 0) return;
+					event.preventDefault();
+					const next =
+						event.key === "Home"
+							? 0
+							: event.key === "End"
+								? buttons.length - 1
+								: (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+					buttons[next].focus();
+				}}
+			>
+				<div className={styles.inspectorHeading}>{te("workspace.properties")}</div>
 				{facets.map(({ id, labelKey, icon: Icon }) => (
 					// The name is the pane's title; the tip says what the pane holds. They are two keys
 					// because the title is also the pane's heading and cannot carry the list.
-					<Tooltip key={id} content={railTips[id]} {...RAIL_TOOLTIP}>
+					<Tooltip
+						key={id}
+						content={
+							id === "cursor" && !hasCursor ? te("workspace.cursorUnavailable") : railTips[id]
+						}
+						{...RAIL_TOOLTIP}
+					>
 						<button
 							type="button"
 							aria-label={ts(labelKey)}
+							aria-disabled={(id === "cursor" && !hasCursor) || undefined}
 							aria-pressed={!selection && !audioTrackSelected && open && facet === id}
 							onClick={() => {
+								if (id === "cursor" && !hasCursor) return;
 								// Switching facets while an element is selected should show
 								// the facet, not leave the selection pane on top of it.
 								if (selection || audioTrackSelected) tl.clearSelection();
@@ -208,6 +235,7 @@ export function FloatingInspector({
 							<button
 								type="button"
 								aria-label={te("editClipDialog.title")}
+								aria-disabled={clips.length === 0 || undefined}
 								aria-haspopup={clips.length > 1 ? "menu" : undefined}
 								aria-expanded={clips.length > 1 ? clipPickerOpen : undefined}
 								onClick={(event) => {
@@ -223,8 +251,8 @@ export function FloatingInspector({
 						</PopoverTrigger>
 					</Tooltip>
 					<PopoverContent
-						side="left"
-						align="start"
+						side="bottom"
+						align="end"
 						sideOffset={RAIL_TOOLTIP.sideOffset}
 						collisionPadding={12}
 						animated={false}
@@ -1391,7 +1419,7 @@ function FacetBody({
 
 function wrap(collapse: React.ReactNode, body: React.ReactNode) {
 	return (
-		<div style={{ position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
+		<div className={styles.inspectorBody}>
 			{collapse}
 			{body}
 		</div>

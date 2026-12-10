@@ -107,14 +107,14 @@ describe("NewEditorShell timeline height", () => {
 		const { container } = renderShell();
 		const root = container.firstElementChild as HTMLElement;
 		expect(root).not.toBeNull();
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
 	});
 
 	it("migrates legacy cramped 308px default to DEFAULT_TIMELINE_HEIGHT_PX and persists it", () => {
 		localStorage.setItem("os-editor-timeline-height", "308");
 		const { container } = renderShell();
 		const root = container.firstElementChild as HTMLElement;
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
 		expect(localStorage.getItem("os-editor-timeline-height")).toBe(
 			String(DEFAULT_TIMELINE_HEIGHT_PX),
 		);
@@ -125,7 +125,7 @@ describe("NewEditorShell timeline height", () => {
 		localStorage.setItem("os-editor-timeline-height", "344");
 		const { container } = renderShell();
 		const root = container.firstElementChild as HTMLElement;
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
 		expect(localStorage.getItem("os-editor-timeline-height")).toBe(
 			String(DEFAULT_TIMELINE_HEIGHT_PX),
 		);
@@ -136,14 +136,14 @@ describe("NewEditorShell timeline height", () => {
 		localStorage.setItem("os-editor-timeline-height", "308");
 		const { container } = renderShell();
 		const root = container.firstElementChild as HTMLElement;
-		expect(root.style.gridTemplateRows).toBe("58px 1fr 308px");
+		expect(root.style.gridTemplateRows).toBe("96px 1fr 308px");
 	});
 
 	it("respects a custom user preference saved in localStorage within valid bounds", () => {
 		localStorage.setItem("os-editor-timeline-height", "450");
 		const { container } = renderShell();
 		const root = container.firstElementChild as HTMLElement;
-		expect(root.style.gridTemplateRows).toBe("58px 1fr 450px");
+		expect(root.style.gridTemplateRows).toBe("96px 1fr 450px");
 	});
 
 	it("clamps out-of-bounds custom heights from localStorage at lower and upper bounds", () => {
@@ -151,13 +151,13 @@ describe("NewEditorShell timeline height", () => {
 		localStorage.setItem("os-editor-timeline-height", "50");
 		const { container: c1 } = renderShell();
 		const root1 = c1.firstElementChild as HTMLElement;
-		expect(root1.style.gridTemplateRows).toBe(`58px 1fr ${MIN_TIMELINE_HEIGHT_PX}px`);
+		expect(root1.style.gridTemplateRows).toBe(`96px 1fr ${MIN_TIMELINE_HEIGHT_PX}px`);
 
 		cleanup();
 		localStorage.setItem("os-editor-timeline-height", "999");
 		const { container: c2 } = renderShell();
 		const root2 = c2.firstElementChild as HTMLElement;
-		expect(root2.style.gridTemplateRows).toBe(`58px 1fr ${MAX_TIMELINE_HEIGHT_PX}px`);
+		expect(root2.style.gridTemplateRows).toBe(`96px 1fr ${MAX_TIMELINE_HEIGHT_PX}px`);
 	});
 
 	it("clamps pointer resizing through startTimelineResize to MIN and MAX bounds", () => {
@@ -173,7 +173,7 @@ describe("NewEditorShell timeline height", () => {
 			fireEvent.pointerDown(handle, { clientY: 400 });
 			fireEvent.pointerMove(window, { clientY: 1000 });
 		});
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${MIN_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${MIN_TIMELINE_HEIGHT_PX}px`);
 		act(() => {
 			fireEvent.pointerUp(window);
 		});
@@ -184,7 +184,7 @@ describe("NewEditorShell timeline height", () => {
 			fireEvent.pointerDown(handle, { clientY: 400 });
 			fireEvent.pointerMove(window, { clientY: -500 });
 		});
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${MAX_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${MAX_TIMELINE_HEIGHT_PX}px`);
 		act(() => {
 			fireEvent.pointerUp(window);
 		});
@@ -194,7 +194,7 @@ describe("NewEditorShell timeline height", () => {
 	it("keeps the preview height when audio tracks exceed eight default lanes", () => {
 		const { container } = renderShell();
 		const root = container.firstElementChild as HTMLElement;
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
 
 		// Add voiceover and music tracks (creating 2 audio rows)
 		const doc = createEmptyDocument({ projectId: "p", title: "t" });
@@ -220,7 +220,7 @@ describe("NewEditorShell timeline height", () => {
 		});
 
 		const expectedExpandedHeight = DEFAULT_TIMELINE_HEIGHT_PX;
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${expectedExpandedHeight}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${expectedExpandedHeight}px`);
 
 		act(() => {
 			useProjectStore.setState({
@@ -234,7 +234,7 @@ describe("NewEditorShell timeline height", () => {
 				},
 			});
 		});
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
 
 		// Remove extra tracks
 		const singleTrackDoc = {
@@ -246,6 +246,6 @@ describe("NewEditorShell timeline height", () => {
 			useProjectStore.setState({ document: singleTrackDoc });
 		});
 
-		expect(root.style.gridTemplateRows).toBe(`58px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
+		expect(root.style.gridTemplateRows).toBe(`96px 1fr ${DEFAULT_TIMELINE_HEIGHT_PX}px`);
 	});
 });

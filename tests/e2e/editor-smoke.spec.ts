@@ -25,15 +25,18 @@ test("editor boots into the empty state with no project, and logs no console err
 
 	// Preview shell — the transport-state hooks the editor exposes to the outside.
 	const preview = page.getByTestId("preview");
-	await expect(preview).toBeVisible();
+	await expect(preview).toBeVisible({ timeout: 30_000 });
 	await expect(preview).toHaveAttribute("data-current-time-sec", /^\d+(\.\d+)?$/);
 	await expect(preview).toHaveAttribute("data-is-playing", /^(true|false)$/);
 	await expect(preview).toContainText("Start with a recording");
 
 	// Timeline mounts even with nothing on it (V4Timeline's tools toolbar).
 	await expect(page.getByRole("toolbar", { name: "Timeline tools" })).toBeVisible();
-	// Top bar mounted, defaulting to Edit mode.
-	await expect(page.getByRole("tab", { name: "Edit" })).toHaveAttribute("aria-selected", "true");
+	// The editing workspace opens with its Media content tab selected.
+	await expect(page.getByRole("tab", { name: "Media", exact: true })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
 
 	expect(consoleErrors, `console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
 });

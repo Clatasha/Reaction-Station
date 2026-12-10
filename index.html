@@ -13,7 +13,7 @@
       // flash light on every load, since design-tokens.css's :root:root
       // block (light) applies until data-theme="dark" lands.
       try {
-        if (localStorage.getItem("openscreen-theme") === "dark") {
+        if (localStorage.getItem("openscreen-theme") !== "light") {
           document.documentElement.setAttribute("data-theme", "dark");
           document.documentElement.classList.add("dark");
         }

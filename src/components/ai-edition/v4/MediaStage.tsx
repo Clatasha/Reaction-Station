@@ -61,11 +61,14 @@ export async function addSelectedAssetToTimeline(
 }
 
 export function MediaStage({
+	onClose,
 	onAddToTimeline,
 }: {
+	onClose?: () => void;
 	onAddToTimeline: (assetId: string) => Promise<void>;
 }) {
 	const t = useScopedT("editor");
+	const tc = useScopedT("common");
 	const { locale } = useI18n();
 	const projectId = useProjectStore((s) => s.projectId);
 	const document = useProjectStore((s) => s.document);
@@ -180,6 +183,18 @@ export function MediaStage({
 		>
 			<div className={styles.mediaInner} style={{ maxWidth: detailOpen ? 1120 : 900 }}>
 				<div className={styles.mediaSearchRow}>
+					{onClose && (
+						<Tooltip content={tc("actions.close")}>
+							<button
+								type="button"
+								className={styles.iconBtn}
+								aria-label={tc("actions.close")}
+								onClick={onClose}
+							>
+								<X size={16} />
+							</button>
+						</Tooltip>
+					)}
 					<Search size={16} style={{ color: "var(--muted)", flexShrink: 0 }} />
 					<input
 						value={query}

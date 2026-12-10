@@ -12,9 +12,9 @@
 .thumb img,.thumb video { width:100%; height:100%; object-fit:cover; }
 .thumb audio { display:none; }
 .empty { font-size:12px; color:var(--muted); grid-column:1/-1; }
-.chat { flex-shrink:0; }
-.chat[open] { display:flex; flex-direction:column; height:45%; min-height:160px; overflow:hidden; }
-.chat summary { cursor:pointer; padding:8px 0; font-size:12px; }
+.chat { flex-shrink:0; display:flex; flex-direction:column; }
+.chatExpanded { display:flex; flex-direction:column; overflow:hidden; }
+.library .chatToggle { cursor:pointer; padding:8px 0; font-size:12px; border:0; background:transparent; text-align:left; flex-shrink:0; }
 .chatBody { flex:1; min-height:0; overflow:auto; }
 
 .contextMenu { width:200px; padding:5px; }
@@ -23,3 +23,29 @@
 .missing { color:var(--danger); padding-top:4px; }
 .thumb:has(img) { background-color:#cfd3da; background-image:linear-gradient(45deg,#aeb5c0 25%,transparent 25%),linear-gradient(-45deg,#aeb5c0 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#aeb5c0 75%),linear-gradient(-45deg,transparent 75%,#aeb5c0 75%); background-size:12px 12px; background-position:0 0,0 6px,6px -6px,-6px 0; }
 .thumb img { object-fit:contain; }
+
+/* Same library interactions, Noni-inspired card treatment. */
+.library { color: var(--fg); padding: 14px; gap: 12px; background: var(--surface); }
+.header h2 { flex: 1; font-weight: 600; }
+.card button { border-color: transparent; background: transparent; text-align: left; padding: 2px; }
+.card button:hover { background: var(--surface-2); border-color: var(--border-hi); }
+.thumb { aspect-ratio: 16/10; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; }
+.filters button { border-radius: 16px; padding: 4px 10px; font-size: 11px; }
+.chat { border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; background: var(--surface-1); }
+
+/* Expanded assistant uses the browser's full height so messages remain readable/selectable. */
+.library { position: relative; }
+.library:has(.chatExpanded) > :not(.chat) { visibility: hidden; pointer-events: none; }
+
+.chatExpanded .chatBody { display: flex; flex-direction: column; overflow: hidden; }
+.chatExpanded .chatBody > * { flex: 1; min-height: 0; }
+/* The assistant can use the full left column even when the timeline is tall. */
+.chatExpanded {
+	position: fixed;
+	height: auto;
+	min-height: 0;
+	background: var(--surface);
+	inset: 106px auto 12px 10px;
+	width: calc(var(--workspace-library-width, 320px) - 20px);
+	z-index: 50;
+}

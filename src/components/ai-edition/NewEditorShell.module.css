@@ -2649,3 +2649,8 @@ textarea.control {
 .previewFrame > canvas {
 	border-radius: inherit;
 }
+
+/* Match the approved workspace transport without changing placement or handlers. */
+.transport .tbtn.play { background: #1864d6; color: #fff; }
+.transport .tbtn.play:hover { background: #2379ec; }
+.transport .time { font-family: var(--font-mono); font-size: 13px; }

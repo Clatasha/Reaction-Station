@@ -1,6 +1,6 @@
 /* OpenScreen design system — light + dark.
  * Single source of truth for tokens used by the new editor shell.
- * Mint #10b981 is the sole chromatic accent. Red is reserved for
+ * Noni-inspired blue is the editor accent. Red is reserved for
  * REC / cut / skip / trim / transcript-highlight only. */
 
 /* :root:root (doubled pseudo-class) deliberately outranks a plain `:root` —
@@ -259,4 +259,58 @@
 	--elev-card-soft: 0 1px 2px rgba(0, 0, 0, 0.30);
 	--elev-pop: 0 8px 24px -8px rgba(0, 0, 0, 0.60);
 	--focus-ring: 0 0 0 3px rgba(16, 185, 129, 0.30);
+}
+
+/* Reaction Station's approved Noni-inspired skin. Explicit light preferences remain supported. */
+:root:root {
+	--accent: #1864d6;
+	--accent-on: #ffffff;
+	--accent-soft: #1864d61a;
+	--accent-wash: #1864d610;
+	--accent-border: #1864d645;
+	--accent-ring: #1864d648;
+	--brand: #1864d6;
+	--brand-lo: #125ba9;
+	--brand-soft: #1864d61a;
+	--clip: #276a9b;
+	--playhead: #1479c5;
+	--playhead-glow: #1479c540;
+	--playhead-shadow: #1479c530;
+	--focus-ring: 0 0 0 3px #1864d630;
+}
+:root:root[data-theme="dark"] {
+	--bg: #101722;
+	--bg-grad: linear-gradient(#101722, #101722);
+	--surface: #1a2432;
+	--surface-1: #1c2836;
+	--surface-2: #263548;
+	--surface-3: #2b4052;
+	--surface-hi: #344b60;
+	--surface-warm: #1b2b3d;
+	--border: #344657;
+	--border-soft: #293a4a;
+	--border-hi: #526b80;
+	--shell-rule: #344657;
+	--shell-rule-soft: #293a4a;
+	--fg: #e7f1f2;
+	--fg-2: #c8d6db;
+	--fg-emphasis: #ffffff;
+	--muted: #a0b4c0;
+	--muted-soft: #8095a4;
+	--meta: #94aabb;
+	--dim: #647c8b;
+	--accent: #6dc2ff;
+	--accent-on: #0c121c;
+	--accent-soft: #146dd330;
+	--accent-wash: #146dd318;
+	--accent-border: #67c9f370;
+	--accent-ring: #67c9f348;
+	--brand: #1864d6;
+	--brand-lo: #146dd3;
+	--brand-glow: #146dd340;
+	--brand-soft: #146dd330;
+	--clip: #276a9b;
+	--playhead: #e7f1f2;
+	--playhead-glow: #67c9f340;
+	--playhead-shadow: #67c9f330;
 }

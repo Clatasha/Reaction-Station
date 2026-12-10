@@ -1,5 +1,5 @@
 name: Reaction Station Windows test installer
-run-name: Reaction Station 0.9.7 camera layout controls test (${{ github.ref_name }})
+run-name: Reaction Station 0.9.7 Noni-inspired workspace test (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
@@ -26,6 +26,15 @@ on:
       - scripts/test-reaction-recorder-ui.mjs
       - src/components/ai-edition/NewEditorShell.tsx
       - src/components/ai-edition/RightPanes.tsx
+      - src/components/ai-edition/v4/EditorTopBar.tsx
+      - src/components/ai-edition/v4/EditorShellV4.module.css
+      - src/components/ai-edition/v4/WorkspacePanel.tsx
+      - src/components/ai-edition/v4/MediaStage.tsx
+      - src/components/ai-edition/LibraryPanel.tsx
+      - src/components/ai-edition/LibraryPanel.module.css
+      - src/styles/design-tokens.css
+      - src/hooks/useTheme.ts
+      - index.html
       - src/components/ai-edition/v4/FloatingInspector.tsx
       - src/native/sceneDescription.ts
       - src/i18n/locales/**/settings.json
@@ -71,6 +80,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run i18n:check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify workspace navigation and retained controls
+        run: npx vitest --run src/hooks/useTheme.test.tsx src/components/ai-edition/v4/EditorTopBar.test.tsx src/components/ai-edition/v4/FloatingInspector.test.tsx src/components/ai-edition/LibraryPanel.test.tsx src/components/ai-edition/NewEditorShell.timelineHeight.test.tsx src/components/ai-edition/RightPanes.layout.test.tsx
 
       - name: Verify recording audio import before native builds
         run: npx vitest --run electron/media/wavDuration.test.ts electron/ai-edition/document-service.test.ts src/lib/ai-edition/store/projectStore.test.ts src/components/ai-edition/recordingAudioImport.test.ts src/components/ai-edition/recordingImport.test.ts scripts/recorder-smoke-project.test.mjs

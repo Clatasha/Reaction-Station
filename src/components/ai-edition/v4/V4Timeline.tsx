@@ -566,6 +566,7 @@ const AudioLanePill = memo(function AudioLanePill({
 			<div
 				role="button"
 				data-timeline-kind="audio"
+				data-recording-source={track.recordingSource}
 				data-timeline-id={track.id}
 				tabIndex={0}
 				className={`${styles.lanePill} ${styles.laneAudio}${
