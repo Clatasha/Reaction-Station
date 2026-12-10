@@ -464,9 +464,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 		// Probe the real length so the timeline can size the track pill immediately
 		// on add. Non-fatal: an unreadable file just leaves durationSec unset and the
 		// track store falls back to a placeholder. No camera lookup — audio has none.
-		const durationSec = await probeAudioDuration(toFileUrl(addedAsset.originalPath)).catch(
-			() => null,
-		);
+		const knownDuration = addedAsset.durationSec;
+		const durationSec =
+			knownDuration && Number.isFinite(knownDuration) && knownDuration > 0
+				? null // Already measured from the finalized WAV header in the main process.
+				: await probeAudioDuration(toFileUrl(addedAsset.originalPath)).catch(() => null);
 		if (superseded()) return null;
 		if (durationSec != null) {
 			const next: AxcutDocument = {

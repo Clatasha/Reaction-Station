@@ -342,7 +342,7 @@ export async function importPendingRecording(
 
 	const label = screenPath.split(/[\\/]/).pop() || "Recording";
 	await useProjectStore.getState().createProject(`Recording ${new Date().toLocaleString()}`);
-	await useProjectStore.getState().addAsset(screenPath, label);
+	const recordingAsset = await useProjectStore.getState().addAsset(screenPath, label);
 	// Mark before the video element can fire `loadedmetadata`. The asset path is
 	// already on the document; waiting until the 60s seed finished let the first
 	// metadata pass consume nothing and the second never arrive.
@@ -380,7 +380,11 @@ export async function importPendingRecording(
 	}
 	if (result.success && result.session?.audioSources?.length) {
 		try {
-			await importRecordingAudioSources(screenPath, result.session.audioSources);
+			await importRecordingAudioSources(
+				screenPath,
+				result.session.audioSources,
+				recordingAsset?.id,
+			);
 		} catch (error) {
 			console.warn("[recording] Separate audio import failed; keeping embedded mix", error);
 			onWarning?.("Separate audio could not be loaded. The original recording mix was kept.");

@@ -1002,3 +1002,10 @@ rounded source corners. Check crop, zoom, animation and mirrored cursor placemen
 | Build / branch | Platform | Result | Scope / skipped checks |
 | --- | --- | --- | --- |
 | 0.9.7 / fix/upstream-stability-polish, camera layout controls | Linux source checks | Partial; native desktop skipped | Focused automated checks passed for split-clip overrides, selected/all scope, one-step undo, camera-less targets, camera-only action availability, and No webcam camera-source serialization. Both TypeScript checks, lint and locale-key validation passed. Full suite: 335 files passed initially; the 8 suites blocked by a missing Electron runtime then passed after installing it (12-file recheck: 247 passed, 1 skipped). The remaining reverse-media test failure was reproduced on unchanged commit 73bb720. Windows/macOS preview pixels, camera-only transitions, audible playback, export parity and save/reopen on the packaged app were skipped: this environment has no native desktop-control API or Windows/macOS runtime. This is not release-promotion QA. |
+
+
+## Reaction Station recording-audio import follow-up, 2026-12-10
+
+| Build / branch | Platform | Result | Scope / skipped checks |
+| --- | --- | --- | --- |
+| 0.9.7 / fix/upstream-stability-polish, WAV timing and stable asset identity | Linux source checks; Windows CI run 48598992487 inspected | Partial | The Windows installer compiled and package inspection passed, but the packaged UI check found zero recording tracks after both sidecars appeared in the bin. The available log does not establish whether duration probing or path matching caused the attachment failure. Added header-based timing for finalized PCM/float WAV and RF64 files, stable video asset-ID attachment, early renderer-warning capture and saved-asset diagnostics. Targeted regression checks: 138 passed across 7 files. Both TypeScript checks and lint passed. The narrow targeted run plus Windows CI replaces a repeated full suite for this follow-up. Real Windows/macOS capture, playback and export checks are skipped because native desktop-control APIs and those runtimes are unavailable here; the new packaged smoke run remains pending. |

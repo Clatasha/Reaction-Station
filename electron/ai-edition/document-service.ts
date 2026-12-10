@@ -5,7 +5,7 @@
 // renamed to `.openscreen` on first access. Slim port of
 // axcut's apps/server/src/services/document-service.ts (no separate paths.ts —
 // uses app.getPath("userData") directly; no Python probe_media — assets carry
-// only path metadata, duration is filled in by the renderer).
+// path metadata; finalized PCM WAV timing is read here, other durations in the renderer).
 //
 // ponytail: Phase 1 surface area is intentionally narrow (list / get / create
 // / save / addAsset / removeAsset). ops/history/agent runtime land in Phase 6.
@@ -29,6 +29,7 @@ import {
 import { ensureDocumentExtensions } from "../media/extensionClip";
 import { relinkProjectMedia } from "../media/projectMediaRelinker";
 import { ensureStillImageClip, STILL_IMAGE_DURATION_SEC } from "../media/stillImageClip";
+import { readWavDuration } from "../media/wavDuration";
 
 const PROJECT_FILE_EXTENSION = ".openscreen";
 // Older builds stored these same v3/v4 AxcutDocuments under `.axcut`. We read
@@ -408,6 +409,8 @@ export class DocumentService {
 		} catch {
 			sizeBytes = undefined;
 		}
+		const audioDuration =
+			kind === "audio" && /\.wav$/i.test(absolutePath) ? await readWavDuration(absolutePath) : null;
 		const asset: AxcutAsset = {
 			id: createId("asset"),
 			kind,
@@ -421,6 +424,7 @@ export class DocumentService {
 					}
 				: {}),
 			sizeBytes,
+			...(audioDuration !== null ? { durationSec: audioDuration } : {}),
 			cameraTrack: null,
 		};
 		// An audio import is an overlay, never the thing the timeline is built

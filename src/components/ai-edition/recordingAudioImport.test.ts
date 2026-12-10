@@ -79,6 +79,22 @@ describe("independent recording audio", () => {
 			recordedSource: true,
 		});
 	});
+	it("attaches to the imported asset ID when Windows paths have been canonicalized", () => {
+		const { doc, mic, desktop } = fixture(2);
+		doc.assets[0].originalPath = "C:\\Recordings\\screen.mp4";
+		const next = attachRecordingAudio(
+			doc,
+			"C:/Recordings/screen.mp4",
+			[
+				{ source: "microphone", asset: mic },
+				{ source: "desktop", asset: desktop },
+			],
+			"v",
+		);
+		expect(next.audioTracks).toHaveLength(2);
+		expect(next.assets[0].sourceAudioMuted).toBe(true);
+	});
+
 	it("extends a provisional minute-long timeline for a long take", () => {
 		const { doc, mic } = fixture(180);
 		const provisional = replaceTimeline(

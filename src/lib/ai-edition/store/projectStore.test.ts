@@ -346,6 +346,29 @@ describe("useProjectStore", () => {
 		expect(bridgeMocks.save).not.toHaveBeenCalled();
 	});
 
+	it("keeps finalized WAV timing without depending on a renderer metadata event", async () => {
+		useProjectStore.setState({ projectId: "proj_test", document: sampleDoc, status: "ready" });
+		bridgeMocks.addAsset.mockResolvedValue({
+			assetId: "wav",
+			document: {
+				...sampleDoc,
+				assets: [
+					{
+						id: "wav",
+						kind: "audio",
+						label: "Recorded audio",
+						originalPath: "/tmp/recording.wav",
+						durationSec: 2,
+					},
+				],
+			},
+		});
+		const asset = await useProjectStore.getState().addAudioAsset("/tmp/recording.wav");
+		expect(asset?.durationSec).toBe(2);
+		expect(durationMocks.probeAudioDuration).not.toHaveBeenCalled();
+		expect(bridgeMocks.save).not.toHaveBeenCalled();
+	});
+
 	it("addAudioAsset stamps the probed duration onto the asset", async () => {
 		useProjectStore.setState({
 			projectId: "proj_test",

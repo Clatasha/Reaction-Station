@@ -10,9 +10,12 @@ export function attachRecordingAudio(
 	document: AxcutDocument,
 	screenPath: string,
 	sources: Array<{ source: RecordedAudioSource["source"]; asset: AxcutAsset }>,
+	videoAssetId?: string,
 ): AxcutDocument {
 	const video = document.assets.find(
-		(asset) => asset.originalPath === screenPath && asset.kind === "video",
+		(asset) =>
+			asset.kind === "video" &&
+			(videoAssetId ? asset.id === videoAssetId : asset.originalPath === screenPath),
 	);
 	if (!video || !sources.length || sources.some(({ asset }) => !asset.durationSec)) {
 		throw new Error("Separate recording audio has no measurable duration");
@@ -64,6 +67,7 @@ export function attachRecordingAudio(
 export async function importRecordingAudioSources(
 	screenPath: string,
 	raw: RecordedAudioSource[],
+	videoAssetId?: string,
 ): Promise<void> {
 	const sources = normalizeRecordedAudioSources(raw);
 	if (!sources.length) return;
@@ -80,9 +84,12 @@ export async function importRecordingAudioSources(
 	if (!store.document || store.projectId !== projectId)
 		throw new Error("Recording project was closed");
 	if (
-		!(await store.saveDocument(attachRecordingAudio(store.document, screenPath, imported), {
-			history: false,
-		}))
+		!(await store.saveDocument(
+			attachRecordingAudio(store.document, screenPath, imported, videoAssetId),
+			{
+				history: false,
+			},
+		))
 	) {
 		throw new Error("Could not save separate recording audio");
 	}

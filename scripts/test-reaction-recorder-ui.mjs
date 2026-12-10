@@ -16,6 +16,15 @@ const application = await electron.launch({
 	env: { ...process.env, OPENSCREEN_DISABLE_CONTENT_PROTECTION: "1" },
 	timeout: 60_000,
 });
+const earlyRendererMessages = [];
+application.on("window", (window) => {
+	window.on("console", (message) => {
+		if (["warning", "error"].includes(message.type())) {
+			earlyRendererMessages.push(message.text());
+			if (earlyRendererMessages.length > 100) earlyRendererMessages.shift();
+		}
+	});
+});
 let editor;
 let lastProxyStatus;
 const editorErrors = [];
@@ -610,6 +619,7 @@ try {
 			JSON.stringify({
 				errors: editorErrors,
 				console: editorConsole,
+				earlyConsole: earlyRendererMessages,
 				mainOutput: mainOutput.join("").slice(-12000),
 				proxyStatus: lastProxyStatus,
 				toasts: await editor
@@ -634,6 +644,13 @@ try {
 								return {
 									id: project.id,
 									audioTracks: result.data?.document?.audioTracks?.length,
+									assets: result.data?.document?.assets?.map((asset) => ({
+										id: asset.id,
+										kind: asset.kind,
+										durationSec: asset.durationSec,
+										sourceAudioMuted: asset.sourceAudioMuted,
+									})),
+									clips: result.data?.document?.timeline?.clips,
 									error: result.error,
 								};
 							}),
