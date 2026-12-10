@@ -322,7 +322,16 @@
 		"title": "Расположение камеры",
 		"noWebcam": "Без веб-камеры",
 		"selectedClipScope": "Layout for selected clip only",
-		"projectScope": "Default layout for the project"
+		"projectScope": "Default layout for the project",
+		"applyTo": "Apply layout to",
+		"selectedClip": "Selected clip",
+		"allClips": "All clips",
+		"allClipsHint": "Choosing a preset replaces every clip’s layout, including split clips, and sets the default for new clips.",
+		"selectedClipHint": "Changes only the selected clip. Move the playhead inside that clip to preview its layout.",
+		"targetNoCamera": "No camera is attached to these clips. Choose a recorded clip with a camera, or switch to All clips.",
+		"mixedLayouts": "Mixed layouts",
+		"addCameraOnly": "Add camera-only section",
+		"cameraOnlyHint": "Adds a Full Camera effect at the playhead. Drag its edges on the timeline to set its duration. The clip at the playhead must have a visible camera layout."
 	},
 	"textAnimation": {
 		"slideLeft": "Скольжение влево",

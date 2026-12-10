@@ -5,13 +5,15 @@
 // the saved preference is left untouched on disk and the help popover says so.
 
 import "@testing-library/jest-dom";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/contexts/I18nContext";
 import { LOCALE_STORAGE_KEY } from "@/i18n/config";
 import { type AxcutDocument, createEmptyDocument } from "@/lib/ai-edition/schema";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
+import { clearHistory, undo } from "@/lib/ai-edition/store/undo";
+import { nativeBridgeClient } from "@/native/client";
 import { LayoutPane } from "./RightPanes";
 
 const segmentation = vi.hoisted(() => ({ supported: false, segmentCameraFrame: vi.fn() }));
@@ -63,7 +65,7 @@ function seedProject(hasCamera: boolean): AxcutDocument {
 
 // `doc` rather than `document`: this is a jsdom file, and shadowing the global would
 // silently redirect any `document.querySelector` a later test adds.
-function renderLayout(doc: AxcutDocument) {
+function renderLayout(doc: AxcutDocument, props: Parameters<typeof LayoutPane>[0] = {}) {
 	useProjectStore.setState({
 		projectId: doc.project.id,
 		document: doc,
@@ -72,7 +74,7 @@ function renderLayout(doc: AxcutDocument) {
 	});
 	return render(
 		<I18nProvider>
-			<LayoutPane />
+			<LayoutPane {...props} />
 		</I18nProvider>,
 	);
 }
@@ -88,6 +90,8 @@ afterEach(() => {
 	cleanup();
 	localStorage.clear();
 	useProjectStore.getState().clear();
+	clearHistory();
+	vi.restoreAllMocks();
 });
 
 describe("LayoutPane camera availability", () => {
@@ -402,5 +406,91 @@ describe("LayoutPane webcam crop pan", () => {
 		} finally {
 			spy.mockRestore();
 		}
+	});
+});
+
+describe("LayoutPane layout scope", () => {
+	function splitProject() {
+		const doc = seedProject(true);
+		const clip = doc.timeline.clips[0];
+		doc.timeline.clips = [
+			{ ...clip, sourceEndSec: 5, timelineEndSec: 5, webcamLayoutPreset: "dual-frame" },
+			{
+				...clip,
+				id: "clip_2",
+				sourceStartSec: 5,
+				timelineStartSec: 5,
+				webcamLayoutPreset: "vertical-stack",
+			},
+		];
+		return doc;
+	}
+	beforeEach(() => {
+		vi.spyOn(nativeBridgeClient.aiEdition, "save").mockImplementation(async (doc) => ({
+			success: true,
+			document: doc,
+		}));
+		clearHistory();
+	});
+	const clips = () => useProjectStore.getState().document!.timeline.clips;
+	const chooseNoCamera = () => fireEvent.click(screen.getByRole("button", { name: "No webcam" }));
+
+	it("replaces split-clip overrides when applying to all, and undoes the whole change together", async () => {
+		renderLayout(splitProject());
+		expect(screen.getByText("Mixed layouts")).toBeInTheDocument();
+		chooseNoCamera();
+		await waitFor(() =>
+			expect(clips().map((c) => c.webcamLayoutPreset)).toEqual(["no-webcam", "no-webcam"]),
+		);
+		expect(useProjectStore.getState().document?.legacyEditor).toMatchObject({
+			webcamLayoutPreset: "no-webcam",
+		});
+		act(() => {
+			expect(undo()).toBe(true);
+		});
+		expect(clips().map((c) => c.webcamLayoutPreset)).toEqual(["dual-frame", "vertical-stack"]);
+		expect(useProjectStore.getState().document?.legacyEditor).toMatchObject({
+			webcamLayoutPreset: "picture-in-picture",
+		});
+	});
+	it("changes only the selected clip even when the playhead is over another one", async () => {
+		renderLayout(splitProject(), { selectedClipId: "clip_2" });
+		act(() => useProjectStore.getState().setCurrentTime(1));
+		chooseNoCamera();
+		await waitFor(() => expect(clips()[1].webcamLayoutPreset).toBe("no-webcam"));
+		expect(clips()[0].webcamLayoutPreset).toBe("dual-frame");
+		expect(useProjectStore.getState().document?.legacyEditor).toMatchObject({
+			webcamLayoutPreset: "picture-in-picture",
+		});
+		expect(screen.getByText(/Move the playhead inside that clip/)).toBeInTheDocument();
+	});
+	it("lets a selected-clip user explicitly switch to all clips", async () => {
+		renderLayout(splitProject(), { selectedClipId: "clip_2" });
+		fireEvent.click(screen.getByRole("button", { name: "All clips" }));
+		chooseNoCamera();
+		await waitFor(() =>
+			expect(clips().every((c) => c.webcamLayoutPreset === "no-webcam")).toBe(true),
+		);
+	});
+	it("disables selected-clip layouts when only another clip has a camera", () => {
+		const doc = splitProject();
+		doc.assets.push({ ...doc.assets[0], id: "no_cam", cameraTrack: null });
+		doc.timeline.clips[1].assetId = "no_cam";
+		renderLayout(doc, { selectedClipId: "clip_2" });
+		expect(screen.getByRole("button", { name: "Dual frame" })).toBeDisabled();
+		fireEvent.click(screen.getByRole("button", { name: "All clips" }));
+		expect(screen.getByRole("button", { name: "Dual frame" })).toBeEnabled();
+	});
+	it("offers the existing camera-only effect, gated by the camera at the playhead", () => {
+		const add = vi.fn();
+		const doc = splitProject();
+		doc.timeline.clips[1].webcamLayoutPreset = "no-webcam";
+		renderLayout(doc, { onAddCameraOnly: add });
+		act(() => useProjectStore.getState().setCurrentTime(1));
+		const button = screen.getByRole("button", { name: "Add camera-only section" });
+		fireEvent.click(button);
+		expect(add).toHaveBeenCalledTimes(1);
+		act(() => useProjectStore.getState().setCurrentTime(6));
+		expect(button).toBeDisabled();
 	});
 });

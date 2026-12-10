@@ -78,6 +78,7 @@ import {
 	type AxcutWord,
 	audioTrackDefaults,
 } from "@/lib/ai-edition/schema";
+import { enqueueDocumentMutation } from "@/lib/ai-edition/store/documentMutationQueue";
 import {
 	AUDIO_GAIN_DB_LIMIT,
 	AUDIO_TRACK_GAIN_DB_MAX,
@@ -86,7 +87,7 @@ import {
 } from "@/lib/ai-edition/store/editorSettings";
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { useCaptions } from "@/lib/ai-edition/store/useCaptions";
-import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
+import { applySettingsPatch, useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import type { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import {
 	buildAggregatedSections,
@@ -105,6 +106,7 @@ import { assetCameraSource, hasAnyClipWithCamera } from "@/lib/ai-edition/timeli
 import { breatheCut } from "@/lib/ai-edition/timeline/cut-breath";
 import { formatMs } from "@/lib/ai-edition/timeline/format";
 import { removedRawSpans } from "@/lib/ai-edition/timeline/programme-time";
+import { locateVirtualPosition } from "@/lib/ai-edition/timeline/virtual-preview";
 import {
 	type AssetTranscriptionView,
 	type TranscriptGateReason,
@@ -2795,7 +2797,13 @@ const CAMERA_BACKGROUND_MODES: Array<{
 	},
 ];
 
-export function LayoutPane({ selectedClipId = null }: { selectedClipId?: string | null } = {}) {
+export function LayoutPane({
+	selectedClipId = null,
+	onAddCameraOnly,
+}: {
+	selectedClipId?: string | null;
+	onAddCameraOnly?: () => void;
+} = {}) {
 	const canSegmentCamera = useCanSegmentCamera();
 	const ts = useScopedT("settings");
 	const { settings, set, setLive, commit, hasDocument } = useEditorSettings();
@@ -2804,26 +2812,33 @@ export function LayoutPane({ selectedClipId = null }: { selectedClipId?: string 
 	);
 	const document = useProjectStore((s) => s.document);
 	const selectedClip = document?.timeline.clips.find((clip) => clip.id === selectedClipId);
-	// A project can hold clips with no camera attached at all (plain imports or a
-	// recording made without a webcam). Keep the saved camera preference for later, but
-	// make the disabled control describe whether this project has any camera at all.
-	//
-	// The preset is global while the camera is per clip, so a MIXED project shows the
-	// saved preset here while the playhead may sit over a camera-less clip — the
-	// preview and the scene answer `hasCamera` per clip, this panel answers it for the
-	// project. Deliberately `hasAnyClipWithCamera` (is a camera attached?) and not
-	// `assetCameraSource` (attached AND visible): a hidden camera keeps its saved preset
-	// on display, because this panel is the surface you would use to un-hide it.
-	//
-	// Memoised because the pane subscribes to the whole document, and `setLive` during a
-	// slider drag replaces it every frame — this scan is O(clips x assets).
-	const hasAnyCamera = useMemo(
-		() => (document ? hasAnyClipWithCamera(document.assets, document.timeline.clips) : false),
-		[document],
+	const [scope, setScope] = useState<"clip" | "all">("clip");
+	const applyToAll = !selectedClip || scope === "all";
+	// Read attachment, not visibility: hiding a camera must leave a way to restore it.
+	const targetClips = useMemo(
+		() => (!applyToAll && selectedClip ? [selectedClip] : (document?.timeline.clips ?? [])),
+		[applyToAll, document, selectedClip],
 	);
+	const hasTargetCamera = Boolean(document && hasAnyClipWithCamera(document.assets, targetClips));
+	const presets = new Set(
+		targetClips.map((clip) => clip.webcamLayoutPreset ?? settings.webcamLayoutPreset),
+	);
+	const mixedLayouts = applyToAll && presets.size > 1;
 	const effectiveLayoutPreset = resolveWebcamLayoutPreset(
-		selectedClip?.webcamLayoutPreset ?? settings.webcamLayoutPreset,
-		hasAnyCamera,
+		(applyToAll ? targetClips[0]?.webcamLayoutPreset : selectedClip?.webcamLayoutPreset) ??
+			settings.webcamLayoutPreset,
+		hasTargetCamera,
+	);
+
+	// Subscribe to clip boundaries, not each playback tick.
+	const playheadClipId = useProjectStore(
+		(s) => locateVirtualPosition(s.document?.timeline.clips ?? [], s.currentTimeSec)?.clip.id,
+	);
+	const playheadClip = document?.timeline.clips.find((clip) => clip.id === playheadClipId);
+	const canAddCameraOnly = Boolean(
+		playheadClip &&
+			assetCameraSource(document?.assets.find((asset) => asset.id === playheadClip.assetId)).path &&
+			(playheadClip.webcamLayoutPreset ?? settings.webcamLayoutPreset) !== "no-webcam",
 	);
 
 	// Synchro initiale : cf. NativeCompositorOverlay (`pushAllNativeParams`).
@@ -2831,27 +2846,30 @@ export function LayoutPane({ selectedClipId = null }: { selectedClipId?: string 
 	// Dual-frame (side-by-side) and vertical-stack (top/bottom) weld the camera
 	// to the screen as one block — the mask is rectangular and sized off the
 	// screen capture — so we hide those controls when the preset isn't PiP.
-	const isPip = effectiveLayoutPreset === "picture-in-picture";
+	const isPip = !mixedLayouts && effectiveLayoutPreset === "picture-in-picture";
 	// Same reason for "Shrink on zoom": shrinking the camera mid-zoom would tear a
 	// hole in the block, so the block layouts force it off (see
 	// `supportsWebcamReactiveZoom`) and the toggle is dropped rather than shown
 	// as a control that does nothing.
 	const supportsReactiveZoom = supportsWebcamReactiveZoom(effectiveLayoutPreset);
-	const layoutControlsDisabled = !hasDocument || !hasAnyCamera;
+	const layoutControlsDisabled = !hasDocument || !hasTargetCamera;
 	// The controls go dead and the preset reads "No Webcam", but the saved preference is
 	// still on disk. Say so, otherwise the only signal the user gets is their setting
 	// apparently having been thrown away.
-	const helpText = hasDocument && !hasAnyCamera ? ts("layout.helpNoWebcam") : ts("layout.help");
+	const helpText =
+		hasDocument && !hasTargetCamera
+			? ts(applyToAll ? "layout.helpNoWebcam" : "layout.targetNoCamera")
+			: ts("layout.help");
 	// The first camera on the timeline, as a URL the thumbnail can load. `assetCameraSource`
 	// rather than the raw track, for the same reason every other camera consumer uses it.
 	const cameraSrc = useMemo(() => {
 		if (!document) return null;
-		for (const clip of document.timeline.clips) {
+		for (const clip of targetClips) {
 			const { path } = assetCameraSource(document.assets.find((a) => a.id === clip.assetId));
 			if (path) return /^(https?|blob|data):/.test(path) ? path : toFileUrl(path);
 		}
 		return null;
-	}, [document]);
+	}, [document, targetClips]);
 	const webcamCrop = settings.webcamCropRegion;
 	// Read straight off the pan, not back out of the rect. The rect cannot answer at 100%
 	// zoom — it is the whole frame, so its offset is 0 whatever the user chose — and it gave
@@ -2872,21 +2890,37 @@ export function LayoutPane({ selectedClipId = null }: { selectedClipId?: string 
 	return (
 		<Pane title={ts("layout.title")} icon={<Camera size={16} />} helpText={helpText}>
 			<ShortsOutputControls />
-			<div className={styles.sectionLabel}>
-				{selectedClip ? ts("layout.selectedClipScope") : ts("layout.projectScope")}
+			<div style={{ padding: "0 var(--sp-4) 12px" }}>
+				<ChoiceRow<"clip" | "all">
+					label={ts("layout.applyTo")}
+					value={applyToAll ? "all" : "clip"}
+					onChange={setScope}
+					options={[
+						{ value: "clip", label: ts("layout.selectedClip"), disabled: !selectedClip },
+						{ value: "all", label: ts("layout.allClips") },
+					]}
+				/>
+				<p className={styles.framingHint}>
+					{ts(applyToAll ? "layout.allClipsHint" : "layout.selectedClipHint")}
+				</p>
+				{hasDocument && !hasTargetCamera && (
+					<p className={styles.framingHint}>{ts("layout.targetNoCamera")}</p>
+				)}
 			</div>
 			{/* The heading names the current layout: the tiles below only draw theirs. */}
 			<div className={styles.sectionLabel}>
 				{ts("layout.preset")}
 				<span className={styles.sectionLabelValue}>
-					{ts(
-						WEBCAM_PRESETS.find((p) => p.value === effectiveLayoutPreset)?.labelKey ??
-							"layout.noWebcam",
-					)}
+					{mixedLayouts
+						? ts("layout.mixedLayouts")
+						: ts(
+								WEBCAM_PRESETS.find((p) => p.value === effectiveLayoutPreset)?.labelKey ??
+									"layout.noWebcam",
+							)}
 				</span>
 			</div>
 			<div style={{ padding: "0 var(--sp-4) 12px" }}>
-				<ChoiceRow<(typeof WEBCAM_PRESETS)[number]["value"]>
+				<ChoiceRow<(typeof WEBCAM_PRESETS)[number]["value"] | "mixed">
 					label={ts("layout.preset")}
 					tiles
 					options={WEBCAM_PRESETS.map((p) => ({
@@ -2906,30 +2940,52 @@ export function LayoutPane({ selectedClipId = null }: { selectedClipId?: string 
 							</svg>
 						),
 					}))}
-					value={effectiveLayoutPreset}
+					value={mixedLayouts ? "mixed" : effectiveLayoutPreset}
 					disabled={layoutControlsDisabled}
 					onChange={(preset) => {
-						if (!selectedClipId) {
-							void set({ webcamLayoutPreset: preset });
-							return;
-						}
-						const state = useProjectStore.getState();
-						if (!state.document) return;
-						void state.saveDocument(
-							{
-								...state.document,
-								timeline: {
-									...state.document.timeline,
-									clips: state.document.timeline.clips.map((clip) =>
-										clip.id === selectedClipId ? { ...clip, webcamLayoutPreset: preset } : clip,
-									),
+						if (preset === "mixed") return;
+						const projectId = document?.project.id;
+						const targetId = selectedClip?.id;
+						void enqueueDocumentMutation(async () => {
+							const state = useProjectStore.getState();
+							const doc = state.document;
+							if (!doc || doc.project.id !== projectId) return;
+							if (!applyToAll && !doc.timeline.clips.some((clip) => clip.id === targetId)) return;
+							const next = applyToAll
+								? applySettingsPatch(doc, { webcamLayoutPreset: preset })
+								: doc;
+							await state.saveDocument(
+								{
+									...next,
+									timeline: {
+										...next.timeline,
+										clips: next.timeline.clips.map((clip) =>
+											applyToAll || clip.id === targetId
+												? { ...clip, webcamLayoutPreset: preset }
+												: clip,
+										),
+									},
 								},
-							},
-							{ history: true },
-						);
+								{ history: true },
+							);
+						});
 					}}
 				/>
 			</div>
+			{onAddCameraOnly && (
+				<div style={{ padding: "0 var(--sp-4) 12px" }}>
+					<button
+						type="button"
+						className={`${styles.btn} ${styles.btnSecondary}`}
+						disabled={!canAddCameraOnly}
+						onClick={onAddCameraOnly}
+					>
+						<Camera size={16} />
+						{ts("layout.addCameraOnly")}
+					</button>
+					<p className={styles.framingHint}>{ts("layout.cameraOnlyHint")}</p>
+				</div>
+			)}
 			<div className={styles.paneRow}>
 				<span className={styles.label}>{ts("layout.mirrorWebcam")}</span>
 				<Toggle

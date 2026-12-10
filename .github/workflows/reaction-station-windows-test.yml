@@ -1,5 +1,5 @@
 name: Reaction Station Windows test installer
-run-name: Reaction Station 0.9.7 upstream stability and creator exports test (${{ github.ref_name }})
+run-name: Reaction Station 0.9.7 camera layout controls test (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
@@ -25,6 +25,10 @@ on:
       - .github/workflows/reaction-station-windows-test.yml
       - scripts/test-reaction-recorder-ui.mjs
       - src/components/ai-edition/NewEditorShell.tsx
+      - src/components/ai-edition/RightPanes.tsx
+      - src/components/ai-edition/v4/FloatingInspector.tsx
+      - src/native/sceneDescription.ts
+      - src/i18n/locales/**/settings.json
 
 permissions:
   contents: read

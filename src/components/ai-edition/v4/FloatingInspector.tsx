@@ -60,6 +60,7 @@ import { rafCoalesce } from "@/lib/ai-edition/store/rafCoalesce";
 import { useEditorSettings } from "@/lib/ai-edition/store/useEditorSettings";
 import type { useTimeline } from "@/lib/ai-edition/store/useTimeline";
 import { formatSeconds } from "@/lib/ai-edition/timeline/format";
+import { newRegionDurationSec } from "@/lib/ai-edition/timeline/newRegionDuration";
 import { coalescedTrimGroups } from "@/lib/ai-edition/timeline/trim-mapping";
 import { clampToBound } from "@/lib/projectDefaults";
 import { annotationFootageRect, zoomScaleLimit } from "@/native/sceneDescription";
@@ -166,6 +167,7 @@ export function FloatingInspector({
 						<AudioTrackPane tl={tl} onClose={() => tl.clearSelection()} />
 					) : (
 						<FacetBody
+							onAddCameraOnly={() => void tl.addCameraFullscreen(newRegionDurationSec())}
 							selectedClipId={tl.clipSelection}
 							facet={facet}
 							onCollapse={onToggleOpen}
@@ -1333,11 +1335,13 @@ function SelectionPane({ tl, onClose }: { tl: TimelineApi; onClose: () => void }
 const PANE_BUTTON = `${shell.btn} ${shell.btnSecondary}`;
 
 function FacetBody({
+	onAddCameraOnly,
 	selectedClipId,
 	facet,
 	onCollapse,
 	transcriptProps,
 }: {
+	onAddCameraOnly: () => void;
 	facet: Facet;
 	selectedClipId?: string | null;
 	onCollapse: () => void;
@@ -1371,7 +1375,11 @@ function FacetBody({
 		</button>
 	);
 
-	if (facet === "layout") return wrap(collapse, <LayoutPane selectedClipId={selectedClipId} />);
+	if (facet === "layout")
+		return wrap(
+			collapse,
+			<LayoutPane selectedClipId={selectedClipId} onAddCameraOnly={onAddCameraOnly} />,
+		);
 	if (facet === "audio") return wrap(collapse, <AudioPane />);
 	if (facet === "cursor") return wrap(collapse, <CursorPane />);
 	if (facet === "transcript") return wrap(collapse, <TranscriptPane {...transcriptProps} />);

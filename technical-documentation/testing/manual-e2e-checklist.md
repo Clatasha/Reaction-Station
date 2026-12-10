@@ -594,6 +594,8 @@ The inspector's rail holds five facets: Composition (background, format, frame, 
 - [ ] Pick each frame *Style* (Window, Laptop, Phone, Screen) and each *Theme* (Light, Dark), and confirm the preview draws it around the recording; export and confirm the frame is in the file.
 - [ ] With a zoom on a 3D camera in the project, confirm *Depth of field* appears under Motion (and is absent without one); turn it on and confirm the tilted zoom changes in the preview and in an export.
 - [ ] Open the Camera layout facet and choose each *Preset* (Picture in picture, Dual frame, Vertical stack, No webcam); confirm the preview arrangement changes.
+- [ ] Split a camera recording and give its halves different layouts. In *Camera layout*, choose *Selected clip* and confirm only that half changes; then choose *All clips* and confirm every half changes, including *No webcam*. Undo once to restore all previous layouts. Verify *Mixed layouts* appears when the clips differ.
+- [ ] In *Camera layout*, use *Add camera-only section* with the playhead over a visible camera clip. Resize the resulting *Full Camera* effect and compare preview with export. Confirm the button is disabled over a camera-less clip or a clip set to *No webcam*.
 - [ ] Change *Mirror webcam*, *Shrink on zoom*, *Camera shape* (Rectangle, Square) and its roundness, *Webcam size*, and each *Position*; confirm each change is visible.
 - [ ] In *Webcam crop*, drag the frame to move the camera's framing and a corner to zoom it; confirm the preview follows.
 - [ ] Open the Audio facet, change *Output level*, and confirm the preview and an export follow it; *Reset audio* brings it back.
@@ -993,3 +995,10 @@ reversed clips, trim and reuse their copies. Close and reopen dialogs repeatedly
 the main timeline must remain responsive and keep its own playhead. Compare the
 resulting MP4/GIF with the native preview, including camera/caption boundaries and
 rounded source corners. Check crop, zoom, animation and mirrored cursor placement.
+
+
+## Reaction Station camera layout scope, 2026-12-10
+
+| Build / branch | Platform | Result | Scope / skipped checks |
+| --- | --- | --- | --- |
+| 0.9.7 / fix/upstream-stability-polish, camera layout controls | Linux source checks | Partial; native desktop skipped | Focused automated checks passed for split-clip overrides, selected/all scope, one-step undo, camera-less targets, camera-only action availability, and No webcam camera-source serialization. Both TypeScript checks, lint and locale-key validation passed. Full suite: 335 files passed initially; the 8 suites blocked by a missing Electron runtime then passed after installing it (12-file recheck: 247 passed, 1 skipped). The remaining reverse-media test failure was reproduced on unchanged commit 73bb720. Windows/macOS preview pixels, camera-only transitions, audible playback, export parity and save/reopen on the packaged app were skipped: this environment has no native desktop-control API or Windows/macOS runtime. This is not release-promotion QA. |

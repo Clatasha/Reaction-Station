@@ -1037,7 +1037,10 @@ export function buildSceneDescription(
 							},
 						}
 					: {}),
-				webcamPath: clip.webcamLayoutPreset === "no-webcam" ? "" : camera.path,
+				webcamPath:
+					(clip.webcamLayoutPreset ?? settings.webcamLayoutPreset) === "no-webcam"
+						? ""
+						: camera.path,
 				sourceStartSec: clip.sourceStartSec,
 				sourceEndSec: resolveClipSourceEndSec(clip, asset),
 				webcamOffsetSec: camera.offsetSec,

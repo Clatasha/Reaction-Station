@@ -1456,6 +1456,30 @@ describe("buildSceneDescription.settings mapping", () => {
 		expect(scene.layout.webcamRect).toBeNull();
 	});
 
+	it("removes the camera source under global No webcam, but preserves an explicit visible clip override", () => {
+		const asset = makeAsset({
+			id: "a",
+			originalPath: "/screen.mp4",
+			cameraTrack: { sourcePath: "/cam.mp4", startMs: 0, offsetMs: 0, visible: true },
+		});
+		const clip = makeClip({
+			id: "c",
+			assetId: "a",
+			sourceStartSec: 0,
+			sourceEndSec: 10,
+			timelineStartSec: 0,
+			timelineEndSec: 10,
+		});
+		const doc = makeDoc({
+			assets: [asset],
+			clips: [clip],
+			legacyEditor: { webcamLayoutPreset: "no-webcam" },
+		});
+		expect(buildSceneDescription(doc).clips[0].webcamPath).toBe("");
+		doc.timeline.clips[0].webcamLayoutPreset = "picture-in-picture";
+		expect(buildSceneDescription(doc).clips[0].webcamPath).toBe("/cam.mp4");
+	});
+
 	it("ships the screen box next to the camera box for the block layouts", () => {
 		// Both rects come from the same computeCompositeLayout call; the native side must
 		// consume them together, otherwise it draws the app's camera against its own
